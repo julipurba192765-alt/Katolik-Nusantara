@@ -890,7 +890,22 @@
           </select>
           <input name="url_video" required placeholder="Tautan YouTube Resmi" class="border rounded-lg p-2 text-sm sm:col-span-2" />
           <textarea name="deskripsi" placeholder="Deskripsi Singkat" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
-        `
+        `lagu: `
+          <input name="judul" required placeholder="Judul Lagu" class="border rounded-lg p-2 text-sm" />
+          <input name="nomor_lagu" placeholder="Nomor (mis. PS 351 / MB 165)" class="border rounded-lg p-2 text-sm" />
+          <input name="kategori" required placeholder="Kategori (Teks Koor / Ordinarium / Komuni)" class="border rounded-lg p-2 text-sm" />
+          <input name="bagian_misa" placeholder="Bagian Misa" class="border rounded-lg p-2 text-sm" />
+          <input name="tema" placeholder="Tema Lagu" class="border rounded-lg p-2 text-sm" />
+          <input name="masa_liturgi" placeholder="Masa Liturgi" class="border rounded-lg p-2 text-sm" />
+          <input name="nada_dasar" placeholder="Nada Dasar (mis. Do = F)" class="border rounded-lg p-2 text-sm" />
+          <input name="tempo" placeholder="Tempo (mis. Andante)" class="border rounded-lg p-2 text-sm" />
+          <textarea name="lirik_teks" placeholder="Lirik Teks (Opsional jika sudah unggah PDF)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <div class="sm:col-span-2 border border-dashed border-biruTua/30 rounded-lg p-3 bg-krem/40 space-y-1">
+            <label class="block text-xs font-semibold text-biruTua">Unggah Partitur / Teks Koor (Format PDF, Maks. 10 MB)</label>
+            <input name="file_pdf" type="file" accept="application/pdf" class="text-xs w-full" />
+            <p class="text-[11px] text-biruTua/65">File PDF hanya akan disimpan dan ditampilkan jika Status Izin dipilih Berizin Resmi atau Domain Publik.</p>
+          </div>
+        `,
       };
 
       body.innerHTML = `
