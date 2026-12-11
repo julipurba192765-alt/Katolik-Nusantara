@@ -121,7 +121,6 @@
     video: [],
     user: null,
     profilAdmin: null,
-    // Filter & pilihan detail
     kitabKategori: 'semua',
     kitabCari: '',
     kitabTerpilih: null,
@@ -234,6 +233,7 @@
       : [
           { slug: 'beranda', judul: 'Beranda' },
           { slug: 'liturgi', judul: 'Liturgi' },
+          { slug: 'kitab-suci', judul: 'Kitab Suci' },
           { slug: 'lagu', judul: 'Lagu' },
           { slug: 'doa', judul: 'Doa' },
           { slug: 'perpustakaan', judul: 'Perpustakaan' }
@@ -303,6 +303,7 @@
             <p class="text-sm text-krem/90 mb-4">${esc(banner.subjudul)}</p>
             <div class="flex flex-wrap gap-2">
               <button onclick="bukaHalaman('liturgi')" class="px-4 py-2 rounded-xl bg-emas text-biruTua font-semibold text-xs">Kalender Liturgi</button>
+              <button onclick="bukaHalaman('kitab-suci')" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Kitab Suci Online</button>
               <button onclick="bukaPencarianGlobal()" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Cari Materi</button>
             </div>
           </section>
@@ -447,63 +448,97 @@
       const q = state.kitabCari.toLowerCase();
       const daftar = publikKitab.filter(k =>
         (state.kitabKategori === 'semua' || k.kategori === state.kitabKategori) &&
-        (!q || [k.judul, k.nama_kitab, k.pasal, k.deskripsi].some(v => (v || '').toLowerCase().includes(q)))
+        (!q || [k.judul, k.nama_kitab, k.deskripsi].some(v => (v || '').toLowerCase().includes(q)))
       );
 
-      if (state.kitabTerpilih) {
-        const k = state.kitabTerpilih;
-        const bolehTeks = k.status_izin === 'berizin_resmi' || k.status_izin === 'domain_publik';
-        el.innerHTML = `
-          <button onclick="state.kitabTerpilih=null; renderHalaman();" class="text-xs font-semibold text-unguLiturgi hover:underline">← Kembali ke Daftar Kitab Suci</button>
-          <article class="bg-white rounded-2xl p-6 shadow-sm border border-biruTua/10 space-y-4">
-            <div class="flex flex-wrap gap-2 items-center">
-              <span class="px-2.5 py-0.5 rounded-full bg-unguLiturgi text-white text-xs">${esc(k.kategori)}</span>
-              ${labelIzin(k.status_izin)}
-            </div>
-            <h2 class="font-serif text-2xl font-semibold">${esc(k.judul)}</h2>
-            <p class="text-xs text-biruTua/70">${esc(k.nama_kitab)} ${k.pasal ? '• ' + esc(k.pasal) : ''}</p>
-            ${k.deskripsi ? `<div class="bg-krem/60 p-4 rounded-xl text-sm leading-relaxed">${esc(k.deskripsi)}</div>` : ''}
-            ${bolehTeks && k.isi_teks ? `
-              <div class="teks-bacaan text-base whitespace-pre-line leading-relaxed pt-2">${esc(k.isi_teks)}</div>
-            ` : `
-              <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed">
-                <strong>Catatan Hak Cipta:</strong> Teks lengkap terjemahan Alkitab tidak ditampilkan tanpa lisensi tertulis dari pemegang hak cipta (<strong>${esc(k.sumber)}</strong>).
-              </div>
-            `}
-            ${k.tautan_resmi ? `<a href="${esc(k.tautan_resmi)}" target="_blank" rel="noopener noreferrer" class="inline-block px-4 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold">Buka Bacaan di Situs Resmi ↗</a>` : ''}
-            <p class="text-[11px] text-biruTua/60 pt-3 border-t border-biruTua/10">Sumber: ${esc(k.sumber)}</p>
-          </article>
-        `;
-        return;
-      }
+      const aktifKitab = (state.kitabTerpilih && daftar.some(d => d.id === state.kitabTerpilih.id))
+        ? state.kitabTerpilih
+        : daftar[0];
+
+      const bolehTeks = aktifKitab && (aktifKitab.status_izin === 'berizin_resmi' || aktifKitab.status_izin === 'domain_publik');
 
       el.innerHTML = `
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
-          <h2 class="font-serif text-2xl font-semibold">Pustaka Kitab Suci</h2>
-          <div class="flex gap-2">
-            ${['semua', 'Perjanjian Lama', 'Perjanjian Baru'].map(kat => `
-              <button onclick="state.kitabKategori='${kat}'; renderHalaman();"
-                class="px-3 py-1.5 rounded-full text-xs ${state.kitabKategori === kat ? 'bg-unguLiturgi text-white' : 'bg-krem text-biruTua'}">
-                ${kat === 'semua' ? 'Semua' : kat}
+          <div>
+            <h2 class="font-serif text-2xl font-semibold">Kitab Suci Katolik Online</h2>
+            <p class="text-xs text-biruTua/70">Bacaan Kitab Suci dan e-book resmi Gereja.</p>
+          </div>
+          <div class="flex gap-2 overflow-x-auto pb-1">
+            ${['semua', 'Kitab Suci Lengkap', 'Perjanjian Lama', 'Deuterokanonika', 'Perjanjian Baru'].map(kat => `
+              <button onclick="state.kitabKategori='${kat}'; state.kitabTerpilih=null; renderHalaman();"
+                class="px-3 py-1.5 rounded-full text-xs whitespace-nowrap ${state.kitabKategori === kat ? 'bg-unguLiturgi text-white' : 'bg-krem text-biruTua'}">
+                ${kat === 'semua' ? 'Semua Bagian' : kat}
               </button>
             `).join('')}
           </div>
-          <input type="text" value="${esc(state.kitabCari)}" oninput="state.kitabCari=this.value; renderHalaman();"
-            placeholder="Cari nama kitab, pasal, atau topik..." class="w-full border border-biruTua/25 rounded-xl px-4 py-2 text-sm" />
-        </div>
-        <div class="space-y-3">
-          ${daftar.length ? daftar.map(k => `
-            <div onclick="pilihKitab('${esc(k.id)}')"
-              class="bg-white rounded-2xl p-4 shadow-sm border border-biruTua/10 hover:border-unguLiturgi cursor-pointer flex items-start justify-between gap-3">
-              <div>
-                <span class="text-[11px] font-semibold text-unguLiturgi">${esc(k.kategori)} • ${esc(k.nama_kitab)}</span>
-                <h3 class="font-serif font-semibold text-base">${esc(k.judul)}</h3>
-                <p class="text-xs text-biruTua/70 line-clamp-2 mt-1">${esc(k.deskripsi || '')}</p>
-              </div>
-              <div class="shrink-0">${labelIzin(k.status_izin)}</div>
+          ${daftar.length > 1 ? `
+            <div class="pt-2 border-t border-biruTua/10 flex gap-2 overflow-x-auto">
+              ${daftar.map(k => `
+                <button onclick="pilihKitab('${esc(k.id)}')"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${aktifKitab?.id === k.id ? 'bg-biruTua text-white border-biruTua' : 'bg-krem/70 text-biruTua border-biruTua/15 hover:border-unguLiturgi'}">
+                  📖 ${esc(k.judul)}
+                </button>
+              `).join('')}
             </div>
-          `).join('') : `<p class="text-center text-sm text-biruTua/60 py-8">Belum ada materi Kitab Suci yang diterbitkan.</p>`}
+          ` : ''}
         </div>
+
+        ${aktifKitab ? `
+          <article class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-biruTua/10 pb-3">
+              <div class="space-y-1">
+                <div class="flex flex-wrap gap-2 items-center">
+                  <span class="px-2.5 py-0.5 rounded-full bg-unguLiturgi text-white text-xs">${esc(aktifKitab.kategori)}</span>
+                  ${labelIzin(aktifKitab.status_izin)}
+                </div>
+                <h3 class="font-serif text-xl font-semibold pt-1">${esc(aktifKitab.judul)}</h3>
+                ${aktifKitab.nama_kitab ? `<p class="text-xs text-biruTua/70">${esc(aktifKitab.nama_kitab)}</p>` : ''}
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${bolehTeks && aktifKitab.url_pdf ? `
+                  <a href="${esc(aktifKitab.url_pdf)}" target="_blank" rel="noopener noreferrer"
+                    class="px-3.5 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">
+                    Buka Layar Penuh / Unduh PDF ↗
+                  </a>
+                ` : ''}
+                ${aktifKitab.tautan_resmi ? `
+                  <a href="${esc(aktifKitab.tautan_resmi)}" target="_blank" rel="noopener noreferrer"
+                    class="px-3.5 py-2 rounded-xl bg-emas text-biruTua text-xs font-semibold">
+                    Buka Portal Resmi ↗
+                  </a>
+                ` : ''}
+              </div>
+            </div>
+
+            ${aktifKitab.deskripsi ? `<p class="text-xs text-biruTua/80 bg-krem/50 p-3 rounded-xl">${esc(aktifKitab.deskripsi)}</p>` : ''}
+
+            ${bolehTeks && aktifKitab.url_pdf ? `
+              <div class="rounded-xl overflow-hidden border border-biruTua/20 bg-krem/30">
+                <iframe src="${esc(aktifKitab.url_pdf)}#toolbar=1&navpanes=1" class="w-full h-[75vh]" title="${esc(aktifKitab.judul)}"></iframe>
+              </div>
+            ` : aktifKitab.tautan_resmi ? `
+              <div class="p-6 rounded-xl bg-krem/50 text-center space-y-3">
+                <p class="text-sm text-biruTua/85">Bacaan ini tersedia melalui portal Kitab Suci resmi pemegang hak cipta.</p>
+                <a href="${esc(aktifKitab.tautan_resmi)}" target="_blank" rel="noopener noreferrer"
+                  class="inline-block px-5 py-2.5 rounded-xl bg-biruTua text-white text-xs font-semibold">
+                  Mulai Membaca Kitab Suci ↗
+                </a>
+              </div>
+            ` : bolehTeks && aktifKitab.isi_teks ? `
+              <div class="teks-bacaan text-base whitespace-pre-line leading-relaxed">${esc(aktifKitab.isi_teks)}</div>
+            ` : `
+              <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed">
+                <strong>Catatan Hak Cipta:</strong> Teks lengkap terjemahan Alkitab tidak ditampilkan tanpa lisensi tertulis dari pemegang hak cipta (<strong>${esc(aktifKitab.sumber)}</strong>).
+              </div>
+            `}
+
+            <p class="text-[11px] text-biruTua/60 pt-2 border-t border-biruTua/10">Sumber Resmi: ${esc(aktifKitab.sumber)}</p>
+          </article>
+        ` : `
+          <div class="bg-white rounded-2xl p-8 text-center text-sm text-biruTua/70 border border-biruTua/10">
+            Belum ada e-book Kitab Suci yang diterbitkan.
+          </div>
+        `}
       `;
       return;
     }
@@ -724,7 +759,7 @@
       const infoMap = {
         tentang: {
           judul: 'Tentang Katolik Nusantara',
-          isi: 'Katolik Nusantara adalah sarana digital yang dirancang sederhana, tenang, dan penuh hormat untuk membantu umat Katolik segala usia mengakses bacaan liturgi harian, kumpulan doa, katalog lagu misa berizin, video rohani, serta pustaka iman Katolik.'
+          isi: 'Katolik Nusantara adalah sarana digital yang dirancang sederhana, tenang, dan penuh hormat untuk membantu umat Katolik segala usia mengakses bacaan liturgi harian, Kitab Suci, kumpulan doa, katalog lagu misa berizin, video rohani, serta pustaka iman Katolik.'
         },
         privasi: {
           judul: 'Kebijakan Privasi',
@@ -774,7 +809,7 @@
     const hasil = [];
     state.liturgi.filter(x => x.status_publikasi === 'published' && (x.judul + x.injil).toLowerCase().includes(q))
       .forEach(x => hasil.push({ tipe: 'Liturgi', judul: x.judul, aksi: `state.tanggalLiturgi='${x.tanggal}'; tutupPencarianGlobal(); bukaHalaman('liturgi');` }));
-    state.kitabSuci.filter(x => x.status_publikasi === 'published' && (x.judul + x.nama_kitab).toLowerCase().includes(q))
+    state.kitabSuci.filter(x => x.status_publikasi === 'published' && (x.judul + (x.nama_kitab || '')).toLowerCase().includes(q))
       .forEach(x => hasil.push({ tipe: 'Kitab Suci', judul: x.judul, aksi: `tutupPencarianGlobal(); bukaHalaman('kitab-suci');` }));
     state.lagu.filter(x => x.status_publikasi === 'published' && (x.judul + (x.nomor_lagu || '')).toLowerCase().includes(q))
       .forEach(x => hasil.push({ tipe: 'Lagu', judul: `${x.judul} (${x.nomor_lagu || '-'})`, aksi: `tutupPencarianGlobal(); bukaHalaman('lagu');` }));
@@ -843,27 +878,32 @@
     fd.delete('file_pdf');
 
     const payload = Object.fromEntries(fd.entries());
+    Object.keys(payload).forEach(k => {
+      if (payload[k] === '') delete payload[k];
+    });
     payload.dibuat_oleh = state.user.id;
 
     if (filePdf && filePdf.size > 0) {
       if (payload.status_izin === 'tanpa_izin_teks') {
-        alert('Unggah PDF ditolak: Ubah Status Izin menjadi "Berizin Resmi" atau "Domain Publik" sebelum mengunggah partitur PDF.');
+        alert('Unggah PDF ditolak: Ubah Status Izin menjadi "Berizin Resmi" atau "Domain Publik" sebelum mengunggah file PDF.');
         return;
       }
       if (filePdf.type !== 'application/pdf') {
         alert('Format berkas harus berupa PDF (.pdf).');
         return;
       }
-      if (filePdf.size > 10 * 1024 * 1024) {
-        alert('Ukuran file PDF maksimal 10 MB.');
+      const batasUkuran = tabel === 'kitab_suci' ? 45 * 1024 * 1024 : 10 * 1024 * 1024;
+      if (filePdf.size > batasUkuran) {
+        alert(tabel === 'kitab_suci' ? 'Ukuran file PDF maksimal 45 MB.' : 'Ukuran file PDF maksimal 10 MB.');
         return;
       }
 
+      const bucketName = tabel === 'kitab_suci' ? 'kitab-suci-pdf' : 'partitur-koor';
       const namaBersih = filePdf.name.replace(/[^a-zA-Z0-9._-]/g, '_');
       const pathFile = `${Date.now()}_${namaBersih}`;
 
       const { error: errUpload } = await db.storage
-        .from('partitur-koor')
+        .from(bucketName)
         .upload(pathFile, filePdf, { contentType: 'application/pdf' });
 
       if (errUpload) {
@@ -872,7 +912,7 @@
       }
 
       const { data: urlData } = db.storage
-        .from('partitur-koor')
+        .from(bucketName)
         .getPublicUrl(pathFile);
 
       payload.url_pdf = urlData.publicUrl;
@@ -994,17 +1034,22 @@
           <input name="ayat_renungan" placeholder="Ayat Renungan Pilihan" class="border rounded-lg p-2 text-sm sm:col-span-2" />
         `,
         kitabSuci: `
-          <input name="judul" required placeholder="Judul (mis. Pengantar Injil Matius)" class="border rounded-lg p-2 text-sm" />
+          <input name="judul" required placeholder="Judul E-Book (mis. Kitab Suci Deuterokanonika Lengkap)" class="border rounded-lg p-2 text-sm" />
           <select name="kategori" required class="border rounded-lg p-2 text-sm">
+            <option value="Kitab Suci Lengkap">Kitab Suci Lengkap</option>
             <option value="Perjanjian Lama">Perjanjian Lama</option>
+            <option value="Deuterokanonika">Deuterokanonika</option>
             <option value="Perjanjian Baru">Perjanjian Baru</option>
           </select>
-          <input name="nama_kitab" required placeholder="Nama Kitab (mis. Kejadian / Matius)" class="border rounded-lg p-2 text-sm" />
-          <input name="pasal" placeholder="Pasal (mis. Pasal 1-3)" class="border rounded-lg p-2 text-sm" />
-          <input name="urutan" type="number" placeholder="Nomor Urut Kitab (1-73)" class="border rounded-lg p-2 text-sm" />
-          <input name="tautan_resmi" placeholder="Tautan Baca Resmi (Opsional)" class="border rounded-lg p-2 text-sm" />
-          <textarea name="deskripsi" rows="3" placeholder="Ringkasan Isi / Catatan Katekese" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
-          <textarea name="isi_teks" rows="4" placeholder="Teks Lengkap (Isi HANYA jika status izin Berizin Resmi / Domain Publik)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <input name="nama_kitab" placeholder="Cakupan Kitab (mis. Kejadian - Wahyu / 73 Kitab)" class="border rounded-lg p-2 text-sm" />
+          <input name="urutan" type="number" value="1" placeholder="Urutan Tampil (1, 2, 3...)" class="border rounded-lg p-2 text-sm" />
+          <div class="sm:col-span-2 border border-dashed border-biruTua/30 rounded-lg p-3 bg-krem/40 space-y-1">
+            <label class="block text-xs font-semibold text-biruTua">Unggah File E-Book Kitab Suci (Format PDF, Maks. 45 MB)</label>
+            <input name="file_pdf" type="file" accept="application/pdf" class="text-xs w-full" />
+            <p class="text-[11px] text-biruTua/65">Pastikan file PDF berstatus Berizin Resmi atau Domain Publik.</p>
+          </div>
+          <input name="tautan_resmi" placeholder="Atau Tempel Tautan Kitab Suci Online Resmi (https://...)" class="border rounded-lg p-2 text-sm sm:col-span-2" />
+          <textarea name="deskripsi" rows="2" placeholder="Keterangan Edisi / Pengantar Singkat (Opsional)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
         `,
         lagu: `
           <input name="judul" required placeholder="Judul Lagu" class="border rounded-lg p-2 text-sm" />
