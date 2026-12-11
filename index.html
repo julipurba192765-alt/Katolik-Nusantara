@@ -82,7 +82,7 @@
 
   <!-- NAVIGASI BAWAH -->
   <nav id="navigasi-bawah" class="fixed bottom-0 inset-x-0 bg-white border-t border-biruTua/15 shadow-lg z-30">
-    <div id="nav-items-container" class="max-w-4xl mx-auto flex justify-around items-center py-2 px-1 overflow-x-auto"></div>
+    <div id="nav-items-container" class="max-w-4xl mx-auto flex justify-start md:justify-around items-center py-2 px-2 gap-1 overflow-x-auto"></div>
   </nav>
 
   <!-- MODAL PENCARIAN GLOBAL -->
@@ -93,7 +93,7 @@
         <button onclick="tutupPencarianGlobal()" class="text-sm px-2.5 py-1 rounded bg-krem">Tutup</button>
       </div>
       <input id="input-cari-global" type="text" oninput="jalankanPencarianGlobal(this.value)"
-        placeholder="Ketik judul bacaan, kitab, ayat, doa, nomor lagu, atau tema..."
+        placeholder="Ketik judul bacaan, kitab, ayat, doa, nomor MB/PS, atau mazmur..."
         class="w-full border border-biruTua/25 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-unguLiturgi" />
       <div id="hasil-cari-global" class="max-h-72 overflow-y-auto space-y-2 text-sm"></div>
     </div>
@@ -131,15 +131,40 @@
     doaTerpilih: null,
     laguCari: '',
     laguTerpilih: null,
+    bukuLaguCari: '',
+    bukuLaguTerpilih: null,
     adminTab: 'liturgi',
-    // State pembaca & pencari PDF tanpa unduh
+    adminLaguFilter: 'semua',
     pdfDocs: {},
     pdfTextPages: {},
     pdfPage: {},
     pdfZoom: {},
     pdfLayarPenuh: {},
     kitabSearchTimer: null,
-    kitabSearchToken: 0
+    kitabSearchToken: 0,
+    bukuLaguSearchTimer: null,
+    bukuLaguSearchToken: 0
+  };
+
+  const HALAMAN_BUKU_LAGU = {
+    'madah-bakti': {
+      kategori: 'Madah Bakti',
+      judul: 'Buku Nyanyian Madah Bakti',
+      deskripsi: 'Kumpulan lagu dan partitur Madah Bakti — baca langsung tanpa mengunduh atau unduh file PDF.',
+      placeholderCari: 'Ketik nomor atau judul lagu (mis. MB 165, Tuhan Kasihanilah, Pembukaan)...'
+    },
+    'puji-syukur': {
+      kategori: 'Puji Syukur',
+      judul: 'Buku Nyanyian Puji Syukur',
+      deskripsi: 'Kumpulan doa dan nyanyian Gereja Puji Syukur — baca langsung tanpa mengunduh atau unduh file PDF.',
+      placeholderCari: 'Ketik nomor atau judul lagu (mis. PS 351, Kemuliaan, Komuni)...'
+    },
+    'mazmur': {
+      kategori: 'Mazmur',
+      judul: 'Mazmur Tanggapan & Alleluya',
+      deskripsi: 'Kumpulan Mazmur Tanggapan dan Bait Pengantar Injil — baca langsung atau unduh file PDF.',
+      placeholderCari: 'Ketik nomor mazmur, hari raya, atau kata kunci (mis. Mazmur 23, Adven, Paskah)...'
+    }
   };
 
   const KATEGORI_DOA = {
@@ -188,6 +213,14 @@
     if (status === 'berizin_resmi') return '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-medium">Berizin Resmi</span>';
     if (status === 'domain_publik') return '<span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-medium">Domain Publik</span>';
     return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-medium">Referensi Katalog</span>';
+  }
+
+  function slugDariKategoriLagu(kategori) {
+    const k = (kategori || '').toLowerCase();
+    if (k === 'madah bakti') return 'madah-bakti';
+    if (k === 'puji syukur') return 'puji-syukur';
+    if (k === 'mazmur') return 'mazmur';
+    return 'lagu';
   }
 
   // =========================================================================
@@ -509,6 +542,145 @@
   }
 
   // =========================================================================
+  // PENCARIAN OTOMATIS LAGU MADAH BAKTI, PUJI SYUKUR & MAZMUR
+  // =========================================================================
+  function tanganiInputCariBukuLagu(nilai) {
+    state.bukuLaguCari = nilai;
+    clearTimeout(state.bukuLaguSearchTimer);
+    state.bukuLaguSearchTimer = setTimeout(() => {
+      jalankanPencarianOtomatisBukuLagu(nilai);
+    }, 280);
+  }
+
+  async function jalankanPencarianOtomatisBukuLagu(rawQuery) {
+    const hasilBox = document.getElementById('hasil-otomatis-buku-lagu');
+    if (!hasilBox) return;
+
+    const infoBuku = HALAMAN_BUKU_LAGU[state.halaman];
+    if (!infoBuku) return;
+
+    const bersih = rawQuery.trim().toLowerCase();
+    if (!bersih || bersih.length < 2) {
+      hasilBox.innerHTML = '';
+      hasilBox.classList.add('hidden');
+      return;
+    }
+
+    hasilBox.classList.remove('hidden');
+    const tokenSekarang = ++state.bukuLaguSearchToken;
+
+    const daftarKategori = state.lagu.filter(
+      l => l.status_publikasi === 'published' && (l.kategori || '').toLowerCase() === infoBuku.kategori.toLowerCase()
+    );
+
+    const hasilDb = daftarKategori.filter(l => {
+      const gab = [l.judul, l.nomor_lagu, l.bagian_misa, l.tema, l.masa_liturgi, l.lirik_teks, l.deskripsi].join(' ').toLowerCase();
+      return gab.includes(bersih);
+    });
+
+    const renderHasil = (hasilPdf, infoScan) => {
+      if (tokenSekarang !== state.bukuLaguSearchToken) return;
+
+      let html = `<div class="space-y-2.5 pt-2 border-t border-biruTua/10">`;
+      html += `<div class="flex items-center justify-between text-xs text-biruTua/70">
+        <span>Hasil pencarian untuk <strong>"${esc(rawQuery.trim())}"</strong></span>
+        <span>${infoScan}</span>
+      </div>`;
+
+      if (hasilDb.length) {
+        html += hasilDb.map(l => `
+          <div class="p-3 rounded-xl bg-krem/60 border border-biruTua/15 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-serif font-semibold text-sm">
+                ${l.nomor_lagu ? `<span class="text-xs font-bold px-2 py-0.5 rounded bg-biruTua text-white mr-1">${sorotKata(l.nomor_lagu, [bersih])}</span>` : ''}
+                ${sorotKata(l.judul, [bersih])}
+              </div>
+              <p class="text-[11px] text-biruTua/70 mt-0.5">${esc(l.bagian_misa || l.kategori)} • ${esc(l.masa_liturgi || 'Umum')}</p>
+            </div>
+            <button type="button" onclick="pilihBukuLagu('${esc(l.id)}')"
+              class="px-3 py-1.5 rounded-lg bg-unguLiturgi text-white text-[11px] font-semibold shrink-0">
+              Buka Lagu
+            </button>
+          </div>
+        `).join('');
+      }
+
+      if (hasilPdf.length) {
+        html += hasilPdf.slice(0, 15).map(item => `
+          <div class="p-3 rounded-xl bg-white border border-biruTua/15 hover:border-unguLiturgi space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-unguLiturgi">📄 ${esc(item.judulFile)} — Halaman ${item.halaman}</span>
+              <button type="button" onclick="loncatKeHalamanPdf('pdf-reader-buku-lagu', ${item.halaman})"
+                class="px-3 py-1 rounded-lg bg-biruTua text-white text-[11px] font-semibold hover:bg-unguLiturgi">
+                Buka Halaman ${item.halaman} →
+              </button>
+            </div>
+            <p class="teks-bacaan text-xs text-biruTua/85">"...${sorotKata(item.cuplikan, [bersih])}..."</p>
+          </div>
+        `).join('');
+      }
+
+      if (!hasilDb.length && !hasilPdf.length && !infoScan.includes('Memindai')) {
+        html += `<p class="text-xs text-biruTua/65 py-2">Tidak ditemukan lagu atau halaman yang cocok.</p>`;
+      }
+
+      html += `</div>`;
+      hasilBox.innerHTML = html;
+    };
+
+    const aktifItem = (state.bukuLaguTerpilih && daftarKategori.some(d => d.id === state.bukuLaguTerpilih.id))
+      ? state.bukuLaguTerpilih
+      : daftarKategori[0];
+
+    if (!aktifItem?.url_pdf || !window.pdfjsLib) {
+      renderHasil([], `${hasilDb.length} lagu ditemukan`);
+      return;
+    }
+
+    renderHasil([], 'Memindai isi file PDF...');
+
+    try {
+      const url = aktifItem.url_pdf;
+      const pdfDoc = await dapatkanPdfDoc(url);
+      if (!state.pdfTextPages[url]) state.pdfTextPages[url] = [];
+      const cachePages = state.pdfTextPages[url];
+      const hasilPdf = [];
+
+      for (let p = 1; p <= pdfDoc.numPages; p++) {
+        if (tokenSekarang !== state.bukuLaguSearchToken) return;
+
+        if (!cachePages[p]) {
+          const page = await pdfDoc.getPage(p);
+          const textContent = await page.getTextContent();
+          cachePages[p] = textContent.items.map(it => it.str).join(' ');
+        }
+
+        const idx = cachePages[p].toLowerCase().indexOf(bersih);
+        if (idx !== -1) {
+          const mulai = Math.max(0, idx - 55);
+          const akhir = Math.min(cachePages[p].length, idx + 155);
+          hasilPdf.push({
+            judulFile: aktifItem.judul,
+            halaman: p,
+            cuplikan: cachePages[p].slice(mulai, akhir).replace(/\s+/g, ' ').trim()
+          });
+        }
+
+        if (p % 25 === 0 || p === pdfDoc.numPages) {
+          const status = p < pdfDoc.numPages
+            ? `Memindai hal. ${p}/${pdfDoc.numPages}...`
+            : `${hasilDb.length + hasilPdf.length} kecocokan ditemukan`;
+          renderHasil(hasilPdf, status);
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+    } catch (err) {
+      console.error('Gagal memindai PDF lagu:', err);
+      renderHasil([], `${hasilDb.length} hasil`);
+    }
+  }
+
+  // =========================================================================
   // MUAT DATA DARI SUPABASE
   // =========================================================================
   async function muatSemuaData() {
@@ -571,6 +743,9 @@
           { slug: 'beranda', judul: 'Beranda' },
           { slug: 'liturgi', judul: 'Liturgi' },
           { slug: 'kitab-suci', judul: 'Kitab Suci' },
+          { slug: 'madah-bakti', judul: 'Madah Bakti' },
+          { slug: 'puji-syukur', judul: 'Puji Syukur' },
+          { slug: 'mazmur', judul: 'Mazmur' },
           { slug: 'lagu', judul: 'Lagu' },
           { slug: 'doa', judul: 'Doa' },
           { slug: 'perpustakaan', judul: 'Perpustakaan' },
@@ -581,7 +756,7 @@
       const aktif = state.halaman === m.slug;
       return `
         <button onclick="bukaHalaman('${esc(m.slug)}')"
-          class="flex flex-col items-center py-1 px-2.5 text-[11px] whitespace-nowrap transition ${aktif ? 'nav-aktif' : 'text-biruTua/70 hover:text-biruTua'}">
+          class="flex flex-col items-center py-1 px-2.5 text-[11px] whitespace-nowrap transition shrink-0 ${aktif ? 'nav-aktif' : 'text-biruTua/70 hover:text-biruTua'}">
           <span class="w-1.5 h-1.5 rounded-full mb-1 ${aktif ? 'bg-emas' : 'bg-transparent'}"></span>
           <span>${esc(m.judul)}</span>
         </button>
@@ -594,6 +769,8 @@
     state.doaTerpilih = null;
     state.laguTerpilih = null;
     state.kitabTerpilih = null;
+    state.bukuLaguTerpilih = null;
+    state.bukuLaguCari = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
     renderNavigasiBawah();
     renderHalaman();
@@ -604,6 +781,12 @@
     renderHalaman();
   }
 
+  function pilihBukuLagu(id) {
+    state.bukuLaguTerpilih = state.lagu.find(x => x.id === id) || null;
+    state.pdfPage['pdf-reader-buku-lagu'] = 1;
+    renderHalaman();
+  }
+
   function pilihDoa(id) {
     state.doaTerpilih = state.doa.find(x => x.id === id) || null;
     renderHalaman();
@@ -611,6 +794,7 @@
 
   function pilihKitab(id) {
     state.kitabTerpilih = state.kitabSuci.find(x => x.id === id) || null;
+    state.pdfPage['pdf-reader-kitab'] = 1;
     renderHalaman();
   }
 
@@ -634,6 +818,10 @@
       const videoBaru = publikVideo[0];
       const banner = state.settings.banner_beranda;
 
+      const jmlMB = publikLagu.filter(l => (l.kategori || '').toLowerCase() === 'madah bakti').length;
+      const jmlPS = publikLagu.filter(l => (l.kategori || '').toLowerCase() === 'puji syukur').length;
+      const jmlMazmur = publikLagu.filter(l => (l.kategori || '').toLowerCase() === 'mazmur').length;
+
       el.innerHTML = `
         ${banner?.aktif ? `
           <section class="bg-gradient-to-r from-biruTua to-unguLiturgi text-white rounded-2xl p-6 shadow-md border border-emas/40">
@@ -643,7 +831,7 @@
             <div class="flex flex-wrap gap-2">
               <button onclick="bukaHalaman('liturgi')" class="px-4 py-2 rounded-xl bg-emas text-biruTua font-semibold text-xs">Kalender Liturgi</button>
               <button onclick="bukaHalaman('kitab-suci')" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Kitab Suci Online</button>
-              <button onclick="bukaPencarianGlobal()" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Cari Ayat & Materi</button>
+              <button onclick="bukaPencarianGlobal()" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Cari Ayat & Lagu</button>
             </div>
           </section>
         ` : ''}
@@ -661,6 +849,25 @@
               <button onclick="bukaHalaman('liturgi')" class="text-xs font-semibold text-unguLiturgi hover:underline">Baca Selengkapnya →</button>
             </div>
           ` : `<p class="text-sm text-biruTua/60">Belum ada bacaan liturgi yang diterbitkan.</p>`}
+        </section>
+
+        <!-- AKSES CEPAT BUKU NYANYIAN LITURGI -->
+        <section class="grid grid-cols-3 gap-3">
+          <button onclick="bukaHalaman('madah-bakti')" class="bg-white rounded-2xl p-4 shadow-sm border border-biruTua/10 hover:border-unguLiturgi text-left transition space-y-1">
+            <span class="text-xs font-bold uppercase text-unguLiturgi block">Buku Lagu</span>
+            <h3 class="font-serif font-semibold text-base">Madah Bakti</h3>
+            <p class="text-[11px] text-biruTua/65">${jmlMB} materi diterbitkan →</p>
+          </button>
+          <button onclick="bukaHalaman('puji-syukur')" class="bg-white rounded-2xl p-4 shadow-sm border border-biruTua/10 hover:border-unguLiturgi text-left transition space-y-1">
+            <span class="text-xs font-bold uppercase text-unguLiturgi block">Buku Lagu</span>
+            <h3 class="font-serif font-semibold text-base">Puji Syukur</h3>
+            <p class="text-[11px] text-biruTua/65">${jmlPS} materi diterbitkan →</p>
+          </button>
+          <button onclick="bukaHalaman('mazmur')" class="bg-white rounded-2xl p-4 shadow-sm border border-biruTua/10 hover:border-unguLiturgi text-left transition space-y-1">
+            <span class="text-xs font-bold uppercase text-unguLiturgi block">Tanggapan</span>
+            <h3 class="font-serif font-semibold text-base">Mazmur</h3>
+            <p class="text-[11px] text-biruTua/65">${jmlMazmur} materi diterbitkan →</p>
+          </button>
         </section>
 
         <section class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-2">
@@ -707,11 +914,11 @@
               <span class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Lagu Rekomendasi</span>
               ${laguRek ? `
                 <h3 class="font-serif text-lg font-semibold">${esc(laguRek.judul)} ${laguRek.nomor_lagu ? `(${esc(laguRek.nomor_lagu)})` : ''}</h3>
-                <p class="text-xs text-biruTua/70">${esc(laguRek.bagian_misa || laguRek.kategori)} • Nada Dasar: ${esc(laguRek.nada_dasar || '-')}</p>
+                <p class="text-xs text-biruTua/70">${esc(laguRek.kategori)} • ${esc(laguRek.bagian_misa || 'Umum')}</p>
                 <p class="text-sm text-biruTua/80">${esc(laguRek.deskripsi || '')}</p>
               ` : `<p class="text-sm text-biruTua/60">Belum ada lagu diterbitkan.</p>`}
             </div>
-            <button onclick="bukaHalaman('lagu')" class="text-xs font-semibold text-unguLiturgi hover:underline text-left">Lihat Katalog Lagu →</button>
+            <button onclick="bukaHalaman('lagu')" class="text-xs font-semibold text-unguLiturgi hover:underline text-left">Lihat Semua Katalog Lagu →</button>
           </section>
         </div>
 
@@ -821,7 +1028,6 @@
             <p class="text-xs text-biruTua/70">Baca langsung tanpa mengunduh atau unduh e-book resmi Gereja.</p>
           </div>
 
-          <!-- KOTAK PENCARIAN OTOMATIS AYAT & KITAB -->
           <div class="relative">
             <input id="input-cari-kitab" type="text" value="${esc(state.kitabCari)}"
               oninput="tanganiInputCariKitab(this.value)"
@@ -833,7 +1039,6 @@
             ` : ''}
           </div>
 
-          <!-- HASIL PENCARIAN OTOMATIS AYAT -->
           <div id="hasil-otomatis-kitab" class="${state.kitabCari ? '' : 'hidden'}"></div>
 
           <div class="flex gap-2 overflow-x-auto pb-1">
@@ -930,6 +1135,122 @@
       return;
     }
 
+    // =========================================================================
+    // HALAMAN KHUSUS: MADAH BAKTI, PUJI SYUKUR, DAN MAZMUR
+    // =========================================================================
+    if (HALAMAN_BUKU_LAGU[state.halaman]) {
+      const infoBuku = HALAMAN_BUKU_LAGU[state.halaman];
+      const daftar = publikLagu.filter(
+        l => (l.kategori || '').toLowerCase() === infoBuku.kategori.toLowerCase()
+      );
+
+      const aktifItem = (state.bukuLaguTerpilih && daftar.some(d => d.id === state.bukuLaguTerpilih.id))
+        ? state.bukuLaguTerpilih
+        : daftar[0];
+
+      const bolehTampil = aktifItem && (aktifItem.status_izin === 'berizin_resmi' || aktifItem.status_izin === 'domain_publik');
+
+      el.innerHTML = `
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
+          <div>
+            <h2 class="font-serif text-2xl font-semibold">${esc(infoBuku.judul)}</h2>
+            <p class="text-xs text-biruTua/70">${esc(infoBuku.deskripsi)}</p>
+          </div>
+
+          <div class="relative">
+            <input type="text" value="${esc(state.bukuLaguCari)}"
+              oninput="tanganiInputCariBukuLagu(this.value)"
+              placeholder="${esc(infoBuku.placeholderCari)}"
+              class="w-full border border-biruTua/25 rounded-xl px-4 py-2.5 pr-16 text-sm focus:outline-none focus:border-unguLiturgi bg-krem/30" />
+            ${state.bukuLaguCari ? `
+              <button type="button" onclick="state.bukuLaguCari=''; renderHalaman();"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs px-2 py-1 rounded bg-krem text-biruTua">Hapus</button>
+            ` : ''}
+          </div>
+
+          <div id="hasil-otomatis-buku-lagu" class="${state.bukuLaguCari ? '' : 'hidden'}"></div>
+
+          ${daftar.length > 1 ? `
+            <div class="pt-2 border-t border-biruTua/10 space-y-1.5">
+              <span class="text-[11px] font-semibold text-biruTua/65 block">Daftar File / Lagu (${daftar.length}):</span>
+              <div class="flex gap-2 overflow-x-auto pb-1">
+                ${daftar.map(item => `
+                  <button onclick="pilihBukuLagu('${esc(item.id)}')"
+                    class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${aktifItem?.id === item.id ? 'bg-biruTua text-white border-biruTua' : 'bg-krem/70 text-biruTua border-biruTua/15 hover:border-unguLiturgi'}">
+                    🎵 ${item.nomor_lagu ? esc(item.nomor_lagu) + ' — ' : ''}${esc(item.judul)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        ${aktifItem ? `
+          <article class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-biruTua/10 pb-3">
+              <div class="space-y-1">
+                <div class="flex flex-wrap gap-2 items-center">
+                  <span class="px-2.5 py-0.5 rounded-full bg-unguLiturgi text-white text-xs">${esc(aktifItem.kategori)}</span>
+                  ${aktifItem.nomor_lagu ? `<span class="px-2.5 py-0.5 rounded bg-biruTua text-white text-xs font-semibold">${esc(aktifItem.nomor_lagu)}</span>` : ''}
+                  ${labelIzin(aktifItem.status_izin)}
+                </div>
+                <h3 class="font-serif text-xl font-semibold pt-1">${esc(aktifItem.judul)}</h3>
+                <p class="text-xs text-biruTua/70">
+                  ${aktifItem.bagian_misa ? esc(aktifItem.bagian_misa) + ' • ' : ''}
+                  ${aktifItem.masa_liturgi ? esc(aktifItem.masa_liturgi) + ' • ' : ''}
+                  Nada Dasar: ${esc(aktifItem.nada_dasar || '-')}
+                </p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${bolehTampil && aktifItem.url_pdf ? `
+                  <button type="button" onclick="toggleLayarPenuhPdf('pdf-reader-buku-lagu')"
+                    class="px-3.5 py-2 rounded-xl bg-unguLiturgi text-white text-xs font-semibold hover:opacity-90">
+                    📖 Baca Tanpa Unduh
+                  </button>
+                  <button type="button" onclick="unduhFilePdf('${esc(aktifItem.url_pdf)}', '${esc(aktifItem.judul)}')"
+                    class="px-3.5 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">
+                    ⬇ Unduh File PDF
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+
+            ${aktifItem.deskripsi ? `<p class="text-xs text-biruTua/80 bg-krem/50 p-3 rounded-xl">${esc(aktifItem.deskripsi)}</p>` : ''}
+
+            ${bolehTampil && aktifItem.url_pdf ? htmlPembacaPdf('pdf-reader-buku-lagu', aktifItem.url_pdf, aktifItem.judul) : ''}
+
+            ${bolehTampil && aktifItem.lirik_teks ? `
+              <div class="space-y-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Teks / Syair Lagu</h4>
+                <div class="teks-bacaan text-base whitespace-pre-line leading-relaxed bg-krem/30 p-4 rounded-xl border border-biruTua/10">${esc(aktifItem.lirik_teks)}</div>
+              </div>
+            ` : ''}
+
+            ${!bolehTampil ? `
+              <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed">
+                <strong>Catatan Hak Cipta:</strong> Materi ini tidak ditampilkan penuh tanpa izin tertulis dari pemegang hak cipta (<strong>${esc(aktifItem.sumber)}</strong>).
+              </div>
+            ` : ''}
+
+            <p class="text-[11px] text-biruTua/60 pt-2 border-t border-biruTua/10">Sumber Resmi: ${esc(aktifItem.sumber)}</p>
+          </article>
+        ` : `
+          <div class="bg-white rounded-2xl p-8 text-center text-sm text-biruTua/70 border border-biruTua/10 space-y-2">
+            <p>Belum ada file atau lagu <strong>${esc(infoBuku.kategori)}</strong> yang diterbitkan.</p>
+            <p class="text-xs text-biruTua/55">Admin dapat mengunggahnya melalui Panel Admin → tab <strong>Lagu / MB / PS / Mazmur</strong>.</p>
+          </div>
+        `}
+      `;
+
+      if (bolehTampil && aktifItem?.url_pdf) {
+        muatPdfKeCanvas('pdf-reader-buku-lagu');
+      }
+      if (state.bukuLaguCari) {
+        jalankanPencarianOtomatisBukuLagu(state.bukuLaguCari);
+      }
+      return;
+    }
+
     if (state.halaman === 'lagu') {
       const q = state.laguCari.toLowerCase();
       const daftar = publikLagu.filter(l =>
@@ -945,6 +1266,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3 border-b border-biruTua/10 pb-4">
               <div class="space-y-1.5">
                 <div class="flex flex-wrap gap-2 items-center">
+                  <span class="px-2.5 py-0.5 rounded-full bg-unguLiturgi text-white text-xs">${esc(l.kategori)}</span>
                   ${l.nomor_lagu ? `<span class="px-2.5 py-0.5 rounded bg-biruTua text-white text-xs font-semibold">${esc(l.nomor_lagu)}</span>` : ''}
                   ${labelIzin(l.status_izin)}
                 </div>
@@ -1011,7 +1333,7 @@
 
       el.innerHTML = `
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
-          <h2 class="font-serif text-2xl font-semibold">Katalog Lagu Misa, Madah Bakti & Teks Koor</h2>
+          <h2 class="font-serif text-2xl font-semibold">Semua Katalog Lagu Misa, MB, PS, Mazmur & Teks Koor</h2>
           <input type="text" value="${esc(state.laguCari)}" oninput="state.laguCari=this.value; renderHalaman();"
             placeholder="Cari judul, nomor (mis. PS 351 / MB 165), tema, masa liturgi, atau bagian misa..."
             class="w-full border border-biruTua/25 rounded-xl px-4 py-2.5 text-sm" />
@@ -1022,11 +1344,12 @@
               class="bg-white rounded-2xl p-4 shadow-sm border border-biruTua/10 hover:border-unguLiturgi cursor-pointer transition flex items-start justify-between gap-3">
               <div class="space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-unguLiturgi/10 text-unguLiturgi">${esc(l.kategori)}</span>
                   ${l.nomor_lagu ? `<span class="text-xs font-bold px-2 py-0.5 rounded bg-krem text-biruTua">${esc(l.nomor_lagu)}</span>` : ''}
                   <h3 class="font-serif font-semibold text-base">${esc(l.judul)}</h3>
-                  ${l.url_pdf ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-unguLiturgi/10 text-unguLiturgi">PDF Koor</span>` : ''}
+                  ${l.url_pdf ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">PDF</span>` : ''}
                 </div>
-                <p class="text-xs text-biruTua/70">${esc(l.bagian_misa || l.kategori)} • ${esc(l.masa_liturgi || 'Umum')} • Nada: ${esc(l.nada_dasar || '-')}</p>
+                <p class="text-xs text-biruTua/70">${esc(l.bagian_misa || 'Umum')} • ${esc(l.masa_liturgi || 'Umum')} • Nada: ${esc(l.nada_dasar || '-')}</p>
                 <p class="text-[11px] text-biruTua/55">Sumber: ${esc(l.sumber)}</p>
               </div>
               <div class="shrink-0">${labelIzin(l.status_izin)}</div>
@@ -1158,7 +1481,7 @@
       const infoMap = {
         tentang: {
           judul: 'Tentang Katolik Nusantara',
-          isi: 'Katolik Nusantara adalah sarana digital yang dirancang sederhana, tenang, dan penuh hormat untuk membantu umat Katolik segala usia mengakses bacaan liturgi harian, Kitab Suci, kumpulan doa, katalog lagu misa berizin, video rohani, serta pustaka iman Katolik.'
+          isi: 'Katolik Nusantara adalah sarana digital yang dirancang sederhana, tenang, dan penuh hormat untuk membantu umat Katolik segala usia mengakses bacaan liturgi harian, Kitab Suci, Madah Bakti, Puji Syukur, Mazmur, kumpulan doa, video rohani, serta pustaka iman Katolik.'
         },
         privasi: {
           judul: 'Kebijakan Privasi',
@@ -1227,8 +1550,20 @@
       aksi: `state.kitabCari='${esc(keyword.trim())}'; tutupPencarianGlobal(); bukaHalaman('kitab-suci');`
     });
 
-    state.lagu.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + (x.nomor_lagu || '')).toLowerCase().includes(bersih))
-      .forEach(x => hasil.push({ tipe: 'Lagu', judul: `${x.judul} (${x.nomor_lagu || '-'})`, sub: '', aksi: `tutupPencarianGlobal(); bukaHalaman('lagu');` }));
+    state.lagu.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + (x.nomor_lagu || '') + ' ' + (x.kategori || '')).toLowerCase().includes(bersih))
+      .forEach(x => {
+        const targetSlug = slugDariKategoriLagu(x.kategori);
+        const aksiKlik = targetSlug === 'lagu'
+          ? `tutupPencarianGlobal(); state.halaman='lagu'; state.laguTerpilih=state.lagu.find(i=>i.id==='${x.id}'); renderNavigasiBawah(); renderHalaman();`
+          : `tutupPencarianGlobal(); state.halaman='${targetSlug}'; state.bukuLaguTerpilih=state.lagu.find(i=>i.id==='${x.id}'); renderNavigasiBawah(); renderHalaman();`;
+        hasil.push({
+          tipe: x.kategori || 'Lagu',
+          judul: `${x.judul} ${x.nomor_lagu ? `(${x.nomor_lagu})` : ''}`,
+          sub: x.bagian_misa || '',
+          aksi: aksiKlik
+        });
+      });
+
     state.doa.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + x.isi_doa).toLowerCase().includes(bersih))
       .forEach(x => hasil.push({ tipe: 'Doa', judul: x.judul, sub: '', aksi: `tutupPencarianGlobal(); bukaHalaman('doa');` }));
     state.ebook.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + x.penulis).toLowerCase().includes(bersih))
@@ -1240,7 +1575,7 @@
           <span class="font-medium block">${esc(h.judul)}</span>
           ${h.sub ? `<span class="text-[11px] text-biruTua/70 block mt-0.5">${esc(h.sub)}</span>` : ''}
         </div>
-        <span class="text-[11px] px-2 py-0.5 rounded bg-unguLiturgi text-white shrink-0">${h.tipe}</span>
+        <span class="text-[11px] px-2 py-0.5 rounded bg-unguLiturgi text-white shrink-0">${esc(h.tipe)}</span>
       </div>
     `).join('');
   }
@@ -1309,9 +1644,9 @@
         alert('Format berkas harus berupa PDF (.pdf).');
         return;
       }
-      const batasUkuran = tabel === 'kitab_suci' ? 45 * 1024 * 1024 : 10 * 1024 * 1024;
+      const batasUkuran = (tabel === 'kitab_suci' || tabel === 'lagu') ? 45 * 1024 * 1024 : 10 * 1024 * 1024;
       if (filePdf.size > batasUkuran) {
-        alert(tabel === 'kitab_suci' ? 'Ukuran file PDF maksimal 45 MB.' : 'Ukuran file PDF maksimal 10 MB.');
+        alert('Ukuran file PDF maksimal 45 MB.');
         return;
       }
 
@@ -1387,7 +1722,7 @@
     const tabs = [
       { id: 'liturgi', label: 'Liturgi' },
       { id: 'kitabSuci', label: 'Kitab Suci' },
-      { id: 'lagu', label: 'Lagu' },
+      { id: 'lagu', label: 'Lagu / MB / PS / Mazmur' },
       { id: 'doa', label: 'Doa' },
       { id: 'ebook', label: 'E-Book' },
       { id: 'video', label: 'Video' },
@@ -1435,7 +1770,11 @@
         video: 'video'
       };
       const tabel = mapTabel[state.adminTab];
-      const rows = state[state.adminTab];
+      let rows = state[state.adminTab];
+
+      if (state.adminTab === 'lagu' && state.adminLaguFilter !== 'semua') {
+        rows = rows.filter(r => (r.kategori || '').toLowerCase() === state.adminLaguFilter.toLowerCase());
+      }
 
       const formFields = {
         liturgi: `
@@ -1465,25 +1804,31 @@
             <input name="file_pdf" type="file" accept="application/pdf" class="text-xs w-full" />
             <p class="text-[11px] text-biruTua/65">Pastikan file PDF berstatus Berizin Resmi atau Domain Publik.</p>
           </div>
-          <textarea name="isi_teks" rows="3" placeholder="Isi Teks / Ayat (Opsional — memudahkan pencarian ayat langsung jika diisi per kitab/pasal)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <textarea name="isi_teks" rows="3" placeholder="Isi Teks / Ayat (Opsional — memudahkan pencarian ayat langsung)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
           <input name="tautan_resmi" placeholder="Atau Tempel Tautan Kitab Suci Online Resmi (https://...)" class="border rounded-lg p-2 text-sm sm:col-span-2" />
           <textarea name="deskripsi" rows="2" placeholder="Keterangan Edisi / Pengantar Singkat (Opsional)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
         `,
         lagu: `
-          <input name="judul" required placeholder="Judul Lagu" class="border rounded-lg p-2 text-sm" />
-          <input name="nomor_lagu" placeholder="Nomor (mis. PS 351 / MB 165)" class="border rounded-lg p-2 text-sm" />
-          <input name="kategori" required placeholder="Kategori (Teks Koor / Madah Bakti / Ordinarium)" class="border rounded-lg p-2 text-sm" />
-          <input name="bagian_misa" placeholder="Bagian Misa" class="border rounded-lg p-2 text-sm" />
-          <input name="tema" placeholder="Tema Lagu" class="border rounded-lg p-2 text-sm" />
-          <input name="masa_liturgi" placeholder="Masa Liturgi" class="border rounded-lg p-2 text-sm" />
+          <select name="kategori" required class="border rounded-lg p-2 text-sm font-semibold text-unguLiturgi">
+            <option value="Madah Bakti">Madah Bakti</option>
+            <option value="Puji Syukur">Puji Syukur</option>
+            <option value="Mazmur">Mazmur</option>
+            <option value="Teks Koor">Teks Koor</option>
+            <option value="Lagu Misa Lainnya">Lagu Misa Lainnya</option>
+          </select>
+          <input name="judul" required placeholder="Judul Lagu / Buku (mis. Madah Bakti Lengkap / Tuhan Kasihanilah)" class="border rounded-lg p-2 text-sm" />
+          <input name="nomor_lagu" placeholder="Nomor Lagu (mis. MB 165 / PS 351 / Mzm 23)" class="border rounded-lg p-2 text-sm" />
+          <input name="bagian_misa" placeholder="Bagian Misa (mis. Pembukaan / Komuni / Lengkap)" class="border rounded-lg p-2 text-sm" />
+          <input name="tema" placeholder="Tema Lagu (Opsional)" class="border rounded-lg p-2 text-sm" />
+          <input name="masa_liturgi" placeholder="Masa Liturgi (mis. Umum / Adven / Paskah)" class="border rounded-lg p-2 text-sm" />
           <input name="nada_dasar" placeholder="Nada Dasar (mis. Do = F)" class="border rounded-lg p-2 text-sm" />
           <input name="tempo" placeholder="Tempo (mis. Andante)" class="border rounded-lg p-2 text-sm" />
-          <textarea name="lirik_teks" placeholder="Lirik Teks (Opsional jika sudah unggah PDF)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
           <div class="sm:col-span-2 border border-dashed border-biruTua/30 rounded-lg p-3 bg-krem/40 space-y-1">
-            <label class="block text-xs font-semibold text-biruTua">Unggah Partitur / Teks Koor (Format PDF, Maks. 10 MB)</label>
+            <label class="block text-xs font-semibold text-biruTua">Unggah File PDF (Satu Buku Lengkap maupun Per Lagu — Format PDF, Maks. 45 MB)</label>
             <input name="file_pdf" type="file" accept="application/pdf" class="text-xs w-full" />
             <p class="text-[11px] text-biruTua/65">File PDF hanya disimpan jika Status Izin dipilih Berizin Resmi atau Domain Publik.</p>
           </div>
+          <textarea name="lirik_teks" placeholder="Lirik / Syair Lagu (Opsional jika sudah unggah PDF)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
         `,
         doa: `
           <input name="judul" required placeholder="Judul Doa" class="border rounded-lg p-2 text-sm" />
@@ -1515,7 +1860,7 @@
 
       body.innerHTML = `
         <form onsubmit="simpanKontenBaru(event, '${tabel}')" class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
-          <h3 class="font-serif font-semibold text-lg">Tambah Materi Baru (${esc(state.adminTab.toUpperCase())})</h3>
+          <h3 class="font-serif font-semibold text-lg">Tambah Materi Baru (${esc(state.adminTab === 'lagu' ? 'MADAH BAKTI / PUJI SYUKUR / MAZMUR / LAGU' : state.adminTab.toUpperCase())})</h3>
           <div class="grid sm:grid-cols-2 gap-3">
             ${formFields[state.adminTab]}
             <input name="sumber" required placeholder="Sumber Resmi (Wajib diisi)" class="border rounded-lg p-2 text-sm" />
@@ -1533,15 +1878,27 @@
           <button type="submit" class="px-4 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">Simpan Materi</button>
         </form>
 
+        ${state.adminTab === 'lagu' ? `
+          <div class="flex gap-2 overflow-x-auto pb-1">
+            ${['semua', 'Madah Bakti', 'Puji Syukur', 'Mazmur', 'Teks Koor'].map(kat => `
+              <button onclick="state.adminLaguFilter='${kat}'; renderHalaman();"
+                class="px-3 py-1 rounded-full text-xs whitespace-nowrap ${state.adminLaguFilter === kat ? 'bg-biruTua text-white' : 'bg-white text-biruTua border border-biruTua/15'}">
+                ${kat === 'semua' ? 'Semua Kategori' : kat}
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+
         <div class="space-y-2.5">
           ${rows.map(r => `
             <div class="bg-white rounded-xl p-4 border border-biruTua/10 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <span class="px-2 py-0.5 rounded text-[11px] font-bold uppercase ${r.status_publikasi === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-700'}">${esc(r.status_publikasi)}</span>
+                  ${r.kategori ? `<span class="px-2 py-0.5 rounded bg-unguLiturgi/10 text-unguLiturgi text-[11px] font-semibold">${esc(r.kategori)}</span>` : ''}
                   ${labelIzin(r.status_izin)}
                 </div>
-                <h4 class="font-semibold text-sm mt-1">${esc(r.judul)}</h4>
+                <h4 class="font-semibold text-sm mt-1">${r.nomor_lagu ? esc(r.nomor_lagu) + ' — ' : ''}${esc(r.judul)}</h4>
                 <p class="text-[11px] text-biruTua/60">Sumber: ${esc(r.sumber)}</p>
               </div>
               <div class="flex flex-wrap gap-1.5 text-xs">
