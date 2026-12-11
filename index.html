@@ -98,16 +98,10 @@
   </div>
 
 <script>
-  // =========================================================================
-  // 1. KONFIGURASI SUPABASE
-  // =========================================================================
   const SUPABASE_URL = 'https://tmpawiwpcoggikbhcvki.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_VMJXeE8MxqFaXHNHXE5bEQ_xJ4pz3Lr';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-  // =========================================================================
-  // 2. STATE GLOBAL APLIKASI
-  // =========================================================================
   const state = {
     halaman: 'beranda',
     tanggalLiturgi: new Date().toISOString().slice(0, 10),
@@ -171,9 +165,6 @@
     return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-medium">Referensi Katalog</span>';
   }
 
-  // =========================================================================
-  // 3. MUAT DATA DARI SUPABASE
-  // =========================================================================
   async function muatSemuaData() {
     document.getElementById('header-tanggal').textContent = formatTanggalIndo();
 
@@ -236,7 +227,8 @@
           { slug: 'kitab-suci', judul: 'Kitab Suci' },
           { slug: 'lagu', judul: 'Lagu' },
           { slug: 'doa', judul: 'Doa' },
-          { slug: 'perpustakaan', judul: 'Perpustakaan' }
+          { slug: 'perpustakaan', judul: 'Perpustakaan' },
+          { slug: 'video', judul: 'Video' }
         ];
 
     container.innerHTML = menuAktif.map(m => {
@@ -276,9 +268,6 @@
     renderHalaman();
   }
 
-  // =========================================================================
-  // 4. RENDER HALAMAN PUBLIK
-  // =========================================================================
   function renderHalaman() {
     const el = document.getElementById('app-konten');
     const publikLiturgi = state.liturgi.filter(x => x.status_publikasi === 'published');
@@ -290,6 +279,7 @@
 
     if (state.halaman === 'beranda') {
       const hariIni = publikLiturgi.find(l => l.tanggal === state.tanggalLiturgi) || publikLiturgi[0];
+      const kitabUtama = publikKitab[0];
       const doaHarian = publikDoa.find(d => d.doa_harian_pilihan) || publikDoa[0];
       const laguRek = publikLagu[0];
       const videoBaru = publikVideo[0];
@@ -309,6 +299,7 @@
           </section>
         ` : ''}
 
+        <!-- KARTU BACAAN HARI INI -->
         <section class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Bacaan Hari Ini</span>
@@ -322,6 +313,22 @@
               <button onclick="bukaHalaman('liturgi')" class="text-xs font-semibold text-unguLiturgi hover:underline">Baca Selengkapnya →</button>
             </div>
           ` : `<p class="text-sm text-biruTua/60">Belum ada bacaan liturgi yang diterbitkan.</p>`}
+        </section>
+
+        <!-- KARTU KITAB SUCI KATOLIK -->
+        <section class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Kitab Suci Katolik</span>
+            ${kitabUtama ? labelIzin(kitabUtama.status_izin) : ''}
+          </div>
+          ${kitabUtama ? `
+            <h3 class="font-serif text-lg font-semibold">${esc(kitabUtama.judul)}</h3>
+            <p class="text-xs text-biruTua/70">${esc(kitabUtama.kategori)}${kitabUtama.nama_kitab ? ' • ' + esc(kitabUtama.nama_kitab) : ''}</p>
+            <div class="pt-1 flex items-center justify-between">
+              <span class="text-[11px] text-biruTua/60">Sumber: ${esc(kitabUtama.sumber)}</span>
+              <button onclick="bukaHalaman('kitab-suci')" class="text-xs font-semibold text-unguLiturgi hover:underline">Buka Kitab Suci Online →</button>
+            </div>
+          ` : `<p class="text-sm text-biruTua/60">Belum ada e-book Kitab Suci yang diterbitkan.</p>`}
         </section>
 
         ${hariIni?.ayat_renungan ? `
@@ -789,9 +796,6 @@
     }
   }
 
-  // =========================================================================
-  // 5. PENCARIAN GLOBAL
-  // =========================================================================
   function bukaPencarianGlobal() {
     document.getElementById('modal-cari').classList.remove('hidden');
     document.getElementById('input-cari-global').focus();
@@ -828,9 +832,6 @@
       : `<p class="text-biruTua/60 text-center py-4">Tidak ditemukan hasil.</p>`;
   }
 
-  // =========================================================================
-  // 6. PANEL ADMIN TERPROTEKSI
-  // =========================================================================
   async function loginAdmin(e) {
     e.preventDefault();
     const email = document.getElementById('adm-email').value;
