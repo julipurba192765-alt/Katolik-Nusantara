@@ -345,7 +345,8 @@
           <section class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 flex flex-col justify-between space-y-3">
             <div class="space-y-2">
               <span class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Lagu Rekomendasi</span>
-              ${laguRek ? ` <h3 class="font-serif text-lg font-semibold">${esc(laguRek.judul)} ${laguRek.nomor_lagu ? `(${esc(laguRek.nomor_lagu)})` : ''}</h3>
+              ${laguRek ? `
+                <h3 class="font-serif text-lg font-semibold">${esc(laguRek.judul)} ${laguRek.nomor_lagu ? `(${esc(laguRek.nomor_lagu)})` : ''}</h3>
                 <p class="text-xs text-biruTua/70">${esc(laguRek.bagian_misa || laguRek.kategori)} • Nada Dasar: ${esc(laguRek.nada_dasar || '-')}</p>
                 <p class="text-sm text-biruTua/80">${esc(laguRek.deskripsi || '')}</p>
               ` : `<p class="text-sm text-biruTua/60">Belum ada lagu diterbitkan.</p>`}
@@ -456,10 +457,11 @@
           <button onclick="state.kitabTerpilih=null; renderHalaman();" class="text-xs font-semibold text-unguLiturgi hover:underline">← Kembali ke Daftar Kitab Suci</button>
           <article class="bg-white rounded-2xl p-6 shadow-sm border border-biruTua/10 space-y-4">
             <div class="flex flex-wrap gap-2 items-center">
-              <span class="px-2.5 py-0.5 rounded-full bg-unguLiturgi text-white text-xs">${esc(k.kategori)}</span>${labelIzin(k.status_izin)}
+              <span class="px-2.5 py-0.5 rounded-full bg-unguLiturgi text-white text-xs">${esc(k.kategori)}</span>
+              ${labelIzin(k.status_izin)}
             </div>
             <h2 class="font-serif text-2xl font-semibold">${esc(k.judul)}</h2>
-            <p class="text-xs text-biruTua/70">${esc(k.nama_kitab)}${k.pasal ? '• ' + esc(k.pasal) : ''}</p>
+            <p class="text-xs text-biruTua/70">${esc(k.nama_kitab)} ${k.pasal ? '• ' + esc(k.pasal) : ''}</p>
             ${k.deskripsi ? `<div class="bg-krem/60 p-4 rounded-xl text-sm leading-relaxed">${esc(k.deskripsi)}</div>` : ''}
             ${bolehTeks && k.isi_teks ? `
               <div class="teks-bacaan text-base whitespace-pre-line leading-relaxed pt-2">${esc(k.isi_teks)}</div>
@@ -699,4 +701,458 @@
       el.innerHTML = `
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10">
           <h2 class="font-serif text-2xl font-semibold">Video Rohani & Panduan Liturgi</h2>
-          <p class
+          <p class="text-xs text-biruTua/70 mt-1">Homili, renungan, koor, dan katekese liturgi terkurasi.</p>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4">
+          ${publikVideo.length ? publikVideo.map(v => `
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-biruTua/10 space-y-3">
+              <div class="aspect-video rounded-xl overflow-hidden bg-biruTua">
+                <iframe class="w-full h-full" src="${esc(toYoutubeEmbed(v.url_video))}" title="${esc(v.judul)}" frameborder="0" allowfullscreen></iframe>
+              </div>
+              <span class="text-[11px] font-bold uppercase text-unguLiturgi">${esc(v.kategori)}</span>
+              <h3 class="font-serif font-semibold text-base">${esc(v.judul)}</h3>
+              <p class="text-xs text-biruTua/75">${esc(v.deskripsi || '')}</p>
+              <p class="text-[11px] text-biruTua/55">Sumber: ${esc(v.sumber)}</p>
+            </div>
+          `).join('') : `<p class="text-sm text-biruTua/60 col-span-2 text-center py-8">Belum ada video rohani diterbitkan.</p>`}
+        </div>
+      `;
+      return;
+    }
+
+    if (['tentang', 'privasi', 'hak-cipta', 'kontak'].includes(state.halaman)) {
+      const infoMap = {
+        tentang: {
+          judul: 'Tentang Katolik Nusantara',
+          isi: 'Katolik Nusantara adalah sarana digital yang dirancang sederhana, tenang, dan penuh hormat untuk membantu umat Katolik segala usia mengakses bacaan liturgi harian, kumpulan doa, katalog lagu misa berizin, video rohani, serta pustaka iman Katolik.'
+        },
+        privasi: {
+          judul: 'Kebijakan Privasi',
+          isi: 'Aplikasi ini bersifat baca-saja (read-only) bagi pengunjung. Kami tidak mengumpulkan komentar publik, unggahan berkas pengunjung, maupun data pribadi pembaca.'
+        },
+        'hak-cipta': {
+          judul: 'Kebijakan Hak Cipta',
+          isi: 'Katolik Nusantara menghormati sepenuhnya hak kekayaan intelektual para pencipta lagu, penerjemah teks liturgi, penulis buku rohani, dan lembaga resmi Gereja. Materi berhak cipta hanya ditampilkan setelah memperoleh izin tertulis atau ditautkan langsung ke sumber resmi pemegang hak.'
+        },
+        kontak: {
+          judul: 'Kontak Pengelola',
+          isi: 'Untuk pertanyaan terkait perizinan materi, koreksi teks liturgi, atau kerja sama pastoral, silakan hubungi tim pengelola melalui email resmi paroki/komunitas Anda.'
+        }
+      };
+      const info = infoMap[state.halaman];
+      el.innerHTML = `
+        <article class="bg-white rounded-2xl p-6 shadow-sm border border-biruTua/10 space-y-4">
+          <h2 class="font-serif text-2xl font-semibold">${info.judul}</h2>
+          <p class="teks-bacaan text-base text-biruTua/85">${info.isi}</p>
+        </article>
+      `;
+      return;
+    }
+
+    if (state.halaman === 'admin') {
+      renderPanelAdmin(el);
+    }
+  }
+
+  // =========================================================================
+  // 5. PENCARIAN GLOBAL
+  // =========================================================================
+  function bukaPencarianGlobal() {
+    document.getElementById('modal-cari').classList.remove('hidden');
+    document.getElementById('input-cari-global').focus();
+  }
+
+  function tutupPencarianGlobal() {
+    document.getElementById('modal-cari').classList.add('hidden');
+  }
+
+  function jalankanPencarianGlobal(keyword) {
+    const box = document.getElementById('hasil-cari-global');
+    const q = keyword.trim().toLowerCase();
+    if (!q) { box.innerHTML = ''; return; }
+
+    const hasil = [];
+    state.liturgi.filter(x => x.status_publikasi === 'published' && (x.judul + x.injil).toLowerCase().includes(q))
+      .forEach(x => hasil.push({ tipe: 'Liturgi', judul: x.judul, aksi: `state.tanggalLiturgi='${x.tanggal}'; tutupPencarianGlobal(); bukaHalaman('liturgi');` }));
+    state.kitabSuci.filter(x => x.status_publikasi === 'published' && (x.judul + x.nama_kitab).toLowerCase().includes(q))
+      .forEach(x => hasil.push({ tipe: 'Kitab Suci', judul: x.judul, aksi: `tutupPencarianGlobal(); bukaHalaman('kitab-suci');` }));
+    state.lagu.filter(x => x.status_publikasi === 'published' && (x.judul + (x.nomor_lagu || '')).toLowerCase().includes(q))
+      .forEach(x => hasil.push({ tipe: 'Lagu', judul: `${x.judul} (${x.nomor_lagu || '-'})`, aksi: `tutupPencarianGlobal(); bukaHalaman('lagu');` }));
+    state.doa.filter(x => x.status_publikasi === 'published' && (x.judul + x.isi_doa).toLowerCase().includes(q))
+      .forEach(x => hasil.push({ tipe: 'Doa', judul: x.judul, aksi: `tutupPencarianGlobal(); bukaHalaman('doa');` }));
+    state.ebook.filter(x => x.status_publikasi === 'published' && (x.judul + x.penulis).toLowerCase().includes(q))
+      .forEach(x => hasil.push({ tipe: 'Perpustakaan', judul: x.judul, aksi: `tutupPencarianGlobal(); bukaHalaman('perpustakaan');` }));
+
+    box.innerHTML = hasil.length
+      ? hasil.map(h => `
+          <div onclick="${h.aksi}" class="p-3 rounded-xl bg-krem/70 hover:bg-krem cursor-pointer flex justify-between items-center">
+            <span class="font-medium">${esc(h.judul)}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-unguLiturgi text-white">${h.tipe}</span>
+          </div>
+        `).join('')
+      : `<p class="text-biruTua/60 text-center py-4">Tidak ditemukan hasil.</p>`;
+  }
+
+  // =========================================================================
+  // 6. PANEL ADMIN TERPROTEKSI
+  // =========================================================================
+  async function loginAdmin(e) {
+    e.preventDefault();
+    const email = document.getElementById('adm-email').value;
+    const password = document.getElementById('adm-pass').value;
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) { alert('Gagal masuk: ' + error.message); return; }
+
+    const { data: profil, error: errProfil } = await db.from('profil_pengguna').select('*').eq('id', data.user.id).maybeSingle();
+    if (errProfil || !profil || !profil.status_aktif || !['admin', 'super_admin'].includes(profil.role)) {
+      await db.auth.signOut();
+      alert('Akses ditolak: Akun Anda tidak memiliki hak akses Admin.');
+      return;
+    }
+    state.user = data.user;
+    state.profilAdmin = profil;
+    document.getElementById('btn-panel-admin').classList.remove('hidden');
+    await muatSemuaData();
+  }
+
+  async function logoutAdmin() {
+    await db.auth.signOut();
+    state.user = null;
+    state.profilAdmin = null;
+    document.getElementById('btn-panel-admin').classList.add('hidden');
+    bukaHalaman('beranda');
+  }
+
+  async function ubahStatusPublikasi(tabel, id, statusBaru) {
+    const { error } = await db.from(tabel).update({ status_publikasi: statusBaru, diperbarui_pada: new Date().toISOString() }).eq('id', id);
+    if (error) { alert(error.message); return; }
+    await muatSemuaData();
+  }
+
+  async function hapusKonten(tabel, id) {
+    if (!confirm('Yakin ingin menghapus materi ini secara permanen?')) return;
+    const { error } = await db.from(tabel).delete().eq('id', id);
+    if (error) { alert(error.message); return; }
+    await muatSemuaData();
+  }
+
+  async function simpanKontenBaru(e, tabel) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const filePdf = fd.get('file_pdf');
+    fd.delete('file_pdf');
+
+    const payload = Object.fromEntries(fd.entries());
+    payload.dibuat_oleh = state.user.id;
+
+    if (filePdf && filePdf.size > 0) {
+      if (payload.status_izin === 'tanpa_izin_teks') {
+        alert('Unggah PDF ditolak: Ubah Status Izin menjadi "Berizin Resmi" atau "Domain Publik" sebelum mengunggah partitur PDF.');
+        return;
+      }
+      if (filePdf.type !== 'application/pdf') {
+        alert('Format berkas harus berupa PDF (.pdf).');
+        return;
+      }
+      if (filePdf.size > 10 * 1024 * 1024) {
+        alert('Ukuran file PDF maksimal 10 MB.');
+        return;
+      }
+
+      const namaBersih = filePdf.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const pathFile = `${Date.now()}_${namaBersih}`;
+
+      const { error: errUpload } = await db.storage
+        .from('partitur-koor')
+        .upload(pathFile, filePdf, { contentType: 'application/pdf' });
+
+      if (errUpload) {
+        alert('Gagal mengunggah PDF: ' + errUpload.message);
+        return;
+      }
+
+      const { data: urlData } = db.storage
+        .from('partitur-koor')
+        .getPublicUrl(pathFile);
+
+      payload.url_pdf = urlData.publicUrl;
+    }
+
+    const { error } = await db.from(tabel).insert([payload]);
+    if (error) { alert('Gagal menyimpan: ' + error.message); return; }
+    e.target.reset();
+    await muatSemuaData();
+  }
+
+  async function toggleMenuAktif(id, aktifSekarang) {
+    const { error } = await db.from('menu_items').update({ aktif: !aktifSekarang }).eq('id', id);
+    if (error) { alert(error.message); return; }
+    await muatSemuaData();
+  }
+
+  async function simpanBanner(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const nilai = {
+      aktif: fd.get('aktif') === 'true',
+      judul: fd.get('judul'),
+      subjudul: fd.get('subjudul')
+    };
+    const { error } = await db.from('app_settings').upsert({ kunci: 'banner_beranda', nilai, diperbarui_pada: new Date().toISOString() });
+    if (error) { alert(error.message); return; }
+    alert('Pengaturan banner berhasil disimpan.');
+    await muatSemuaData();
+  }
+
+  async function ubahRolePengguna(id, roleBaru) {
+    const { error } = await db.from('profil_pengguna').update({ role: roleBaru }).eq('id', id);
+    if (error) { alert(error.message); return; }
+    await muatSemuaData();
+  }
+
+  async function renderPanelAdmin(el) {
+    if (!state.profilAdmin) {
+      el.innerHTML = `
+        <div class="max-w-md mx-auto bg-white rounded-2xl p-6 shadow-md border border-biruTua/15 space-y-4">
+          <h2 class="font-serif text-2xl font-semibold text-center">Masuk Panel Admin</h2>
+          <p class="text-xs text-center text-biruTua/70">Hanya akun dengan peran Admin resmi yang dapat mengelola konten.</p>
+          <form onsubmit="loginAdmin(event)" class="space-y-3">
+            <input id="adm-email" type="email" required placeholder="Email Admin" class="w-full border rounded-xl px-4 py-2.5 text-sm" />
+            <input id="adm-pass" type="password" required placeholder="Kata Sandi" class="w-full border rounded-xl px-4 py-2.5 text-sm" />
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-biruTua text-white font-semibold text-sm hover:bg-unguLiturgi">Masuk</button>
+          </form>
+        </div>
+      `;
+      return;
+    }
+
+    const isSuper = state.profilAdmin.role === 'super_admin';
+    const tabs = [
+      { id: 'liturgi', label: 'Liturgi' },
+      { id: 'kitabSuci', label: 'Kitab Suci' },
+      { id: 'lagu', label: 'Lagu' },
+      { id: 'doa', label: 'Doa' },
+      { id: 'ebook', label: 'E-Book' },
+      { id: 'video', label: 'Video' },
+      { id: 'pengaturan', label: 'Menu & Banner' },
+      ...(isSuper ? [{ id: 'pengguna', label: 'Akun Admin' }] : [])
+    ];
+
+    let daftarAdminPengguna = [];
+    if (isSuper && state.adminTab === 'pengguna') {
+      const { data } = await db.from('profil_pengguna').select('*').order('dibuat_pada', { ascending: true });
+      daftarAdminPengguna = data || [];
+    }
+
+    el.innerHTML = `
+      <div class="bg-biruTua text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] uppercase tracking-wider text-emas font-semibold">${esc(state.profilAdmin.role)}</span>
+          <h2 class="font-serif text-xl font-semibold">Panel Pengelola Katolik Nusantara</h2>
+          <p class="text-xs text-krem/75">${esc(state.profilAdmin.email)}</p>
+        </div>
+        <button onclick="logoutAdmin()" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold">Keluar</button>
+      </div>
+
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        ${tabs.map(t => `
+          <button onclick="state.adminTab='${t.id}'; renderHalaman();"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${state.adminTab === t.id ? 'bg-unguLiturgi text-white' : 'bg-white text-biruTua border border-biruTua/15'}">
+            ${t.label}
+          </button>
+        `).join('')}
+      </div>
+
+      <div id="admin-tab-body" class="space-y-5"></div>
+    `;
+
+    const body = document.getElementById('admin-tab-body');
+
+    if (['liturgi', 'kitabSuci', 'lagu', 'doa', 'ebook', 'video'].includes(state.adminTab)) {
+      const mapTabel = {
+        liturgi: 'liturgi_harian',
+        kitabSuci: 'kitab_suci',
+        lagu: 'lagu',
+        doa: 'doa',
+        ebook: 'ebook',
+        video: 'video'
+      };
+      const tabel = mapTabel[state.adminTab];
+      const rows = state[state.adminTab];
+
+      const formFields = {
+        liturgi: `
+          <input name="tanggal" type="date" required class="border rounded-lg p-2 text-sm" />
+          <input name="judul" required placeholder="Judul Liturgi" class="border rounded-lg p-2 text-sm" />
+          <input name="masa_liturgi" required placeholder="Masa Liturgi (mis. Masa Biasa)" class="border rounded-lg p-2 text-sm" />
+          <input name="warna_liturgi" required placeholder="Warna Liturgi (Hijau/Ungu/Putih/Merah)" class="border rounded-lg p-2 text-sm" />
+          <textarea name="bacaan_pertama" required placeholder="Bacaan Pertama" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <textarea name="mazmur_tanggapan" required placeholder="Mazmur Tanggapan" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <textarea name="bacaan_kedua" placeholder="Bacaan Kedua (Opsional)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <input name="bait_pengantar_injil" required placeholder="Bait Pengantar Injil" class="border rounded-lg p-2 text-sm sm:col-span-2" />
+          <textarea name="injil" required placeholder="Bacaan Injil" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <input name="ayat_renungan" placeholder="Ayat Renungan Pilihan" class="border rounded-lg p-2 text-sm sm:col-span-2" />
+        `,
+        kitabSuci: `
+          <input name="judul" required placeholder="Judul (mis. Pengantar Injil Matius)" class="border rounded-lg p-2 text-sm" />
+          <select name="kategori" required class="border rounded-lg p-2 text-sm">
+            <option value="Perjanjian Lama">Perjanjian Lama</option>
+            <option value="Perjanjian Baru">Perjanjian Baru</option>
+          </select>
+          <input name="nama_kitab" required placeholder="Nama Kitab (mis. Kejadian / Matius)" class="border rounded-lg p-2 text-sm" />
+          <input name="pasal" placeholder="Pasal (mis. Pasal 1-3)" class="border rounded-lg p-2 text-sm" />
+          <input name="urutan" type="number" placeholder="Nomor Urut Kitab (1-73)" class="border rounded-lg p-2 text-sm" />
+          <input name="tautan_resmi" placeholder="Tautan Baca Resmi (Opsional)" class="border rounded-lg p-2 text-sm" />
+          <textarea name="deskripsi" rows="3" placeholder="Ringkasan Isi / Catatan Katekese" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <textarea name="isi_teks" rows="4" placeholder="Teks Lengkap (Isi HANYA jika status izin Berizin Resmi / Domain Publik)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+        `,
+        lagu: `
+          <input name="judul" required placeholder="Judul Lagu" class="border rounded-lg p-2 text-sm" />
+          <input name="nomor_lagu" placeholder="Nomor (mis. PS 351 / MB 165)" class="border rounded-lg p-2 text-sm" />
+          <input name="kategori" required placeholder="Kategori (Teks Koor / Madah Bakti / Ordinarium)" class="border rounded-lg p-2 text-sm" />
+          <input name="bagian_misa" placeholder="Bagian Misa" class="border rounded-lg p-2 text-sm" />
+          <input name="tema" placeholder="Tema Lagu" class="border rounded-lg p-2 text-sm" />
+          <input name="masa_liturgi" placeholder="Masa Liturgi" class="border rounded-lg p-2 text-sm" />
+          <input name="nada_dasar" placeholder="Nada Dasar (mis. Do = F)" class="border rounded-lg p-2 text-sm" />
+          <input name="tempo" placeholder="Tempo (mis. Andante)" class="border rounded-lg p-2 text-sm" />
+          <textarea name="lirik_teks" placeholder="Lirik Teks (Opsional jika sudah unggah PDF)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+          <div class="sm:col-span-2 border border-dashed border-biruTua/30 rounded-lg p-3 bg-krem/40 space-y-1">
+            <label class="block text-xs font-semibold text-biruTua">Unggah Partitur / Teks Koor (Format PDF, Maks. 10 MB)</label>
+            <input name="file_pdf" type="file" accept="application/pdf" class="text-xs w-full" />
+            <p class="text-[11px] text-biruTua/65">File PDF hanya disimpan jika Status Izin dipilih Berizin Resmi atau Domain Publik.</p>
+          </div>
+        `,
+        doa: `
+          <input name="judul" required placeholder="Judul Doa" class="border rounded-lg p-2 text-sm" />
+          <select name="kategori" required class="border rounded-lg p-2 text-sm">
+            ${Object.entries(KATEGORI_DOA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
+          </select>
+          <textarea name="isi_doa" required rows="4" placeholder="Teks Lengkap Doa" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+        `,
+        ebook: `
+          <input name="judul" required placeholder="Judul E-Book / Dokumen" class="border rounded-lg p-2 text-sm" />
+          <input name="penulis" required placeholder="Penulis / Lembaga" class="border rounded-lg p-2 text-sm" />
+          <input name="kategori" required placeholder="Kategori (Katekese / Dokumen Gereja)" class="border rounded-lg p-2 text-sm" />
+          <input name="tautan_baca" required placeholder="URL Bacaan / PDF Resmi (https://...)" class="border rounded-lg p-2 text-sm" />
+          <input name="url_sampul" placeholder="URL Gambar Sampul (Opsional)" class="border rounded-lg p-2 text-sm sm:col-span-2" />
+          <textarea name="deskripsi" placeholder="Deskripsi Singkat" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+        `,
+        video: `
+          <input name="judul" required placeholder="Judul Video Rohani" class="border rounded-lg p-2 text-sm" />
+          <select name="kategori" required class="border rounded-lg p-2 text-sm">
+            <option value="homili">Homili</option>
+            <option value="renungan">Renungan</option>
+            <option value="koor">Koor</option>
+            <option value="panduan_liturgi">Panduan Liturgi</option>
+          </select>
+          <input name="url_video" required placeholder="Tautan YouTube Resmi" class="border rounded-lg p-2 text-sm sm:col-span-2" />
+          <textarea name="deskripsi" placeholder="Deskripsi Singkat" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
+        `
+      };
+
+      body.innerHTML = `
+        <form onsubmit="simpanKontenBaru(event, '${tabel}')" class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
+          <h3 class="font-serif font-semibold text-lg">Tambah Materi Baru (${esc(state.adminTab.toUpperCase())})</h3>
+          <div class="grid sm:grid-cols-2 gap-3">
+            ${formFields[state.adminTab]}
+            <input name="sumber" required placeholder="Sumber Resmi (Wajib diisi)" class="border rounded-lg p-2 text-sm" />
+            <select name="status_izin" class="border rounded-lg p-2 text-sm">
+              <option value="berizin_resmi">Berizin Resmi</option>
+              <option value="domain_publik">Domain Publik</option>
+              <option value="tanpa_izin_teks">Tanpa Izin Teks (Katalog Saja)</option>
+            </select>
+            <select name="status_publikasi" class="border rounded-lg p-2 text-sm">
+              <option value="draft">Simpan sebagai Draf (draft)</option>
+              <option value="published">Terbitkan Langsung (published)</option>
+              <option value="hidden">Sembunyikan (hidden)</option>
+            </select>
+          </div>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">Simpan Materi</button>
+        </form>
+
+        <div class="space-y-2.5">
+          ${rows.map(r => `
+            <div class="bg-white rounded-xl p-4 border border-biruTua/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded text-[11px] font-bold uppercase ${r.status_publikasi === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-700'}">${esc(r.status_publikasi)}</span>
+                  ${labelIzin(r.status_izin)}
+                </div>
+                <h4 class="font-semibold text-sm mt-1">${esc(r.judul)}</h4>
+                <p class="text-[11px] text-biruTua/60">Sumber: ${esc(r.sumber)}</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5 text-xs">
+                <button onclick="ubahStatusPublikasi('${tabel}', '${r.id}', 'published')" class="px-2.5 py-1 rounded bg-emerald-600 text-white">Terbitkan</button>
+                <button onclick="ubahStatusPublikasi('${tabel}', '${r.id}', 'hidden')" class="px-2.5 py-1 rounded bg-amber-500 text-white">Sembunyikan</button>
+                <button onclick="hapusKonten('${tabel}', '${r.id}')" class="px-2.5 py-1 rounded bg-red-600 text-white">Hapus</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    if (state.adminTab === 'pengaturan') {
+      const b = state.settings.banner_beranda || { aktif: true, judul: '', subjudul: '' };
+      body.innerHTML = `
+        <div class="bg-white rounded-2xl p-5 border border-biruTua/10 space-y-3">
+          <h3 class="font-serif font-semibold text-lg">Aktif / Nonaktifkan Menu Navigasi</h3>
+          <div class="divide-y">
+            ${state.menuItems.map(m => `
+              <div class="py-2.5 flex items-center justify-between">
+                <span class="text-sm font-medium">${esc(m.judul)} <span class="text-xs text-biruTua/50">(/${esc(m.slug)})</span></span>
+                <button onclick="toggleMenuAktif('${m.id}', ${m.aktif})"
+                  class="px-3 py-1 rounded-full text-xs font-semibold ${m.aktif ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}">
+                  ${m.aktif ? 'Aktif' : 'Nonaktif'}
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <form onsubmit="simpanBanner(event)" class="bg-white rounded-2xl p-5 border border-biruTua/10 space-y-3">
+          <h3 class="font-serif font-semibold text-lg">Pengaturan Banner Beranda</h3>
+          <select name="aktif" class="border rounded-lg p-2 text-sm w-full">
+            <option value="true" ${b.aktif ? 'selected' : ''}>Tampilkan Banner</option>
+            <option value="false" ${!b.aktif ? 'selected' : ''}>Sembunyikan Banner</option>
+          </select>
+          <input name="judul" value="${esc(b.judul)}" required placeholder="Judul Banner" class="border rounded-lg p-2 text-sm w-full" />
+          <input name="subjudul" value="${esc(b.subjudul)}" required placeholder="Subjudul Banner" class="border rounded-lg p-2 text-sm w-full" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold">Simpan Banner</button>
+        </form>
+      `;
+      return;
+    }
+
+    if (state.adminTab === 'pengguna' && isSuper) {
+      body.innerHTML = `
+        <div class="bg-white rounded-2xl p-5 border border-biruTua/10 space-y-3">
+          <h3 class="font-serif font-semibold text-lg">Kelola Akun Admin (Khusus Admin Utama)</h3>
+          <p class="text-xs text-biruTua/70">Daftarkan akun terlebih dahulu di Supabase Authentication -> Users, lalu atur perannya di bawah ini.</p>
+          <div class="divide-y">
+            ${daftarAdminPengguna.map(u => `
+              <div class="py-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-sm font-semibold">${esc(u.nama)} (${esc(u.email)})</p>
+                  <p class="text-xs text-biruTua/60">Peran saat ini: <strong>${esc(u.role)}</strong></p>
+                </div>
+                ${u.id !== state.user.id ? `
+                  <select onchange="ubahRolePengguna('${u.id}', this.value)" class="border rounded-lg px-2.5 py-1.5 text-xs">
+                    <option value="pembaca" ${u.role === 'pembaca' ? 'selected' : ''}>Pembaca</option>
+                    <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+                    <option value="super_admin" ${u.role === 'super_admin' ? 'selected' : ''}>Admin Utama</option>
+                  </select>
+                ` : `<span class="text-xs text-emas font-semibold">Akun Anda</span>`}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  muatSemuaData();
+</script>
+</body>
+</html>
