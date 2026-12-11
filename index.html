@@ -470,46 +470,32 @@
             ` : ''}
 
             ${bolehLirik && l.lirik_teks ? `
-              <div class="space-y-2">
-                <h3 class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Teks / Lirik Berizin</h3>
-                <div class="teks-bacaan text-base whitespace-pre-line bg-krem/40 p-5 rounded-xl border border-biruTua/10">${esc(l.lirik_teks)}</div>
+              ${bolehLirik && (l.lirik_teks || l.url_pdf) ? `
+              <div class="space-y-4">
+                ${l.url_pdf ? `
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                      <h3 class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Partitur / Teks Koor (PDF Berizin)</h3>
+                      <a href="${esc(l.url_pdf)}" target="_blank" rel="noopener noreferrer"
+                        class="px-3 py-1.5 rounded-lg bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">
+                        Buka / Unduh PDF ↗
+                      </a>
+                    </div>
+                    <iframe src="${esc(l.url_pdf)}" class="w-full h-96 rounded-xl border border-biruTua/15" title="Partitur ${esc(l.judul)}"></iframe>
+                  </div>
+                ` : ''}
+                ${l.lirik_teks ? `
+                  <div class="space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Teks / Lirik Berizin</h3>
+                    <div class="teks-bacaan text-base whitespace-pre-line bg-krem/40 p-5 rounded-xl border border-biruTua/10">${esc(l.lirik_teks)}</div>
+                  </div>
+                ` : ''}
               </div>
             ` : `
               <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed">
-                <strong>Pemberitahuan Hak Cipta:</strong> Lirik lengkap dan notasi lagu ini tidak ditampilkan secara terbuka karena dilindungi hak cipta. Silakan gunakan buku nyanyian resmi (<strong>${esc(l.sumber)}</strong>) untuk keperluan peribadatan.
+                <strong>Pemberitahuan Hak Cipta:</strong> Lirik lengkap dan partitur notasi lagu ini tidak ditampilkan secara terbuka karena dilindungi hak cipta. Silakan gunakan buku nyanyian resmi (<strong>${esc(l.sumber)}</strong>) untuk keperluan peribadatan.
               </div>
             `}
-          </article>
-        `;
-        return;
-      }
-
-      el.innerHTML = `
-        <div class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
-          <h2 class="font-serif text-2xl font-semibold">Katalog Lagu Misa & Rohani</h2>
-          <input type="text" value="${esc(state.laguCari)}" oninput="state.laguCari=this.value; renderHalaman();"
-            placeholder="Cari judul, nomor (mis. PS 351), tema, masa liturgi, atau bagian misa..."
-            class="w-full border border-biruTua/25 rounded-xl px-4 py-2.5 text-sm" />
-        </div>
-        <div class="space-y-3">
-          ${daftar.length ? daftar.map(l => `
-            <div onclick='state.laguTerpilih=${JSON.stringify(l).replace(/'/g, "&#39;")}; renderHalaman();'
-              class="bg-white rounded-2xl p-4 shadow-sm border border-biruTua/10 hover:border-unguLiturgi cursor-pointer transition flex items-start justify-between gap-3">
-              <div class="space-y-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  ${l.nomor_lagu ? `<span class="text-xs font-bold px-2 py-0.5 rounded bg-krem text-biruTua">${esc(l.nomor_lagu)}</span>` : ''}
-                  <h3 class="font-serif font-semibold text-base">${esc(l.judul)}</h3>
-                </div>
-                <p class="text-xs text-biruTua/70">${esc(l.bagian_misa || l.kategori)} • ${esc(l.masa_liturgi || 'Umum')} • Nada: ${esc(l.nada_dasar || '-')}</p>
-                <p class="text-[11px] text-biruTua/55">Sumber: ${esc(l.sumber)}</p>
-              </div>
-              <div class="shrink-0">${labelIzin(l.status_izin)}</div>
-            </div>
-          `).join('') : `<p class="text-center text-sm text-biruTua/60 py-8">Tidak ada lagu yang cocok dengan pencarian Anda.</p>`}
-        </div>
-      `;
-      return;
-    }
 
     if (state.halaman === 'doa') {
       if (state.doaTerpilih) {
@@ -743,10 +729,49 @@
   }
 
   async function simpanKontenBaru(e, tabel) {
+   async function simpanKontenBaru(e, tabel) {
     e.preventDefault();
     const fd = new FormData(e.target);
+    const filePdf = fd.get('file_pdf');
+    fd.delete('file_pdf');
+
     const payload = Object.fromEntries(fd.entries());
     payload.dibuat_oleh = state.user.id;
+
+    // Proses unggah PDF jika admin memilih file PDF pada tab Lagu
+    if (filePdf && filePdf.size > 0) {
+      if (payload.status_izin === 'tanpa_izin_teks') {
+        alert('Unggah PDF ditolak: Ubah Status Izin menjadi "Berizin Resmi" atau "Domain Publik" sebelum mengunggah partitur PDF.');
+        return;
+      }
+      if (filePdf.type !== 'application/pdf') {
+        alert('Format berkas harus berupa PDF (.pdf).');
+        return;
+      }
+      if (filePdf.size > 10 * 1024 * 1024) {
+        alert('Ukuran file PDF maksimal 10 MB.');
+        return;
+      }
+
+      const namaBersih = filePdf.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const pathFile = `${Date.now()}_${namaBersih}`;
+
+      const { error: errUpload } = await db.storage
+        .from('partitur-koor')
+        .upload(pathFile, filePdf, { contentType: 'application/pdf' });
+
+      if (errUpload) {
+        alert('Gagal mengunggah PDF: ' + errUpload.message);
+        return;
+      }
+
+      const { data: urlData } = db.storage
+        .from('partitur-koor')
+        .getPublicUrl(pathFile);
+
+      payload.url_pdf = urlData.publicUrl;
+    }
+
     const { error } = await db.from(tabel).insert([payload]);
     if (error) { alert('Gagal menyimpan: ' + error.message); return; }
     e.target.reset();
