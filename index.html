@@ -8,6 +8,7 @@
   <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -34,6 +35,7 @@
     body { background-color: #F6F1E7; color: #1B2A4A; }
     .teks-bacaan { font-family: 'Lora', serif; line-height: 1.85; }
     .nav-aktif { color: #5B2C6F; font-weight: 700; }
+    mark { background-color: #FDE68A; color: #1B2A4A; padding: 0 2px; border-radius: 3px; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col pb-24 antialiased">
@@ -91,7 +93,7 @@
         <button onclick="tutupPencarianGlobal()" class="text-sm px-2.5 py-1 rounded bg-krem">Tutup</button>
       </div>
       <input id="input-cari-global" type="text" oninput="jalankanPencarianGlobal(this.value)"
-        placeholder="Ketik judul bacaan, kitab, doa, nomor lagu, atau tema..."
+        placeholder="Ketik judul bacaan, kitab, ayat, doa, nomor lagu, atau tema..."
         class="w-full border border-biruTua/25 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-unguLiturgi" />
       <div id="hasil-cari-global" class="max-h-72 overflow-y-auto space-y-2 text-sm"></div>
     </div>
@@ -101,6 +103,11 @@
   const SUPABASE_URL = 'https://tmpawiwpcoggikbhcvki.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_VMJXeE8MxqFaXHNHXE5bEQ_xJ4pz3Lr';
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
 
   const state = {
     halaman: 'beranda',
@@ -124,7 +131,15 @@
     doaTerpilih: null,
     laguCari: '',
     laguTerpilih: null,
-    adminTab: 'liturgi'
+    adminTab: 'liturgi',
+    // State pembaca & pencari PDF tanpa unduh
+    pdfDocs: {},
+    pdfTextPages: {},
+    pdfPage: {},
+    pdfZoom: {},
+    pdfLayarPenuh: {},
+    kitabSearchTimer: null,
+    kitabSearchToken: 0
   };
 
   const KATEGORI_DOA = {
@@ -147,6 +162,16 @@
       .replace(/"/g, '&quot;');
   }
 
+  function sorotKata(teks, daftarKata) {
+    let aman = esc(teks);
+    daftarKata.filter(Boolean).forEach(kata => {
+      const escapedKata = kata.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(${escapedKata})`, 'gi');
+      aman = aman.replace(regex, '<mark>$1</mark>');
+    });
+    return aman;
+  }
+
   function formatTanggalIndo(isoDate) {
     const d = isoDate ? new Date(isoDate + 'T00:00:00') : new Date();
     return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -165,6 +190,327 @@
     return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-medium">Referensi Katalog</span>';
   }
 
+  // =========================================================================
+  // KOMPONEN PEMBACA PDF LANGSUNG (TANPA UNDUH) + TOMBOL UNDUH FILE
+  // =========================================================================
+  async function unduhFilePdf(url, namaFile) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Gagal mengunduh file');
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = (namaFile || 'dokumen').replace(/[^a-zA-Z0-9._ -]/g, '_') + '.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (e) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  function htmlPembacaPdf(readerId, urlPdf, judulDokumen) {
+    const penuh = !!state.pdfLayarPenuh[readerId];
+    return `
+      <div id="${readerId}-wrapper" data-url="${esc(urlPdf)}"
+        class="${penuh ? 'fixed inset-0 z-50 bg-krem p-3 sm:p-5 flex flex-col' : 'rounded-xl border border-biruTua/20 bg-krem/40 p-3 space-y-3'}">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-biruTua/10 shadow-xs">
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="gantiHalamanPdf('${readerId}', -1)"
+              class="px-2.5 py-1.5 rounded-lg bg-krem hover:bg-kremTua text-xs font-semibold">◀ Hal</button>
+            <div class="flex items-center gap-1 text-xs">
+              <input id="${readerId}-page-input" type="number" min="1" value="${state.pdfPage[readerId] || 1}"
+                onchange="loncatKeHalamanPdf('${readerId}', this.value)"
+                class="w-14 border border-biruTua/25 rounded-lg px-1.5 py-1 text-center font-semibold" />
+              <span class="text-biruTua/70">dari <strong id="${readerId}-page-total">...</strong></span>
+            </div>
+            <button type="button" onclick="gantiHalamanPdf('${readerId}', 1)"
+              class="px-2.5 py-1.5 rounded-lg bg-krem hover:bg-kremTua text-xs font-semibold">Hal ▶</button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="ubahZoomPdf('${readerId}', -0.2)"
+              class="px-2.5 py-1.5 rounded-lg bg-krem text-xs font-bold" title="Perkecil">−</button>
+            <span id="${readerId}-zoom-label" class="text-xs font-medium px-1">${Math.round((state.pdfZoom[readerId] || 1) * 100)}%</span>
+            <button type="button" onclick="ubahZoomPdf('${readerId}', 0.2)"
+              class="px-2.5 py-1.5 rounded-lg bg-krem text-xs font-bold" title="Perbesar">+</button>
+            <button type="button" onclick="toggleLayarPenuhPdf('${readerId}')"
+              class="px-2.5 py-1.5 rounded-lg bg-unguLiturgi text-white text-xs font-semibold">
+              ${penuh ? 'Keluar Layar Penuh ✕' : 'Layar Penuh ⛶'}
+            </button>
+          </div>
+        </div>
+
+        <div id="${readerId}-canvas-area"
+          class="${penuh ? 'flex-1 overflow-auto' : 'max-h-[75vh] overflow-auto'} bg-biruTua/5 rounded-xl p-2 flex flex-col items-center justify-start">
+          <p id="${readerId}-status" class="text-xs text-biruTua/70 py-10">Memuat tampilan baca langsung...</p>
+          <canvas id="${readerId}-canvas" class="shadow-md bg-white rounded max-w-full"></canvas>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-biruTua/70">
+          <span>Mode Baca Online aktif — umat dapat membaca langsung tanpa mengunduh file.</span>
+          <div class="flex gap-2">
+            <a href="${esc(urlPdf)}" target="_blank" rel="noopener noreferrer"
+              class="px-3 py-1.5 rounded-lg bg-white border border-biruTua/20 text-biruTua font-semibold hover:bg-krem">
+              Buka di Tab Baru ↗
+            </a>
+            <button type="button" onclick="unduhFilePdf('${esc(urlPdf)}', '${esc(judulDokumen)}')"
+              class="px-3 py-1.5 rounded-lg bg-biruTua text-white font-semibold hover:bg-unguLiturgi">
+              ⬇ Unduh File PDF
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function dapatkanPdfDoc(url) {
+    if (state.pdfDocs[url]) return state.pdfDocs[url];
+    const loadingTask = window.pdfjsLib.getDocument(url);
+    const pdfDoc = await loadingTask.promise;
+    state.pdfDocs[url] = pdfDoc;
+    return pdfDoc;
+  }
+
+  async function muatPdfKeCanvas(readerId) {
+    const wrapper = document.getElementById(`${readerId}-wrapper`);
+    if (!wrapper) return;
+    const url = wrapper.getAttribute('data-url');
+    const canvas = document.getElementById(`${readerId}-canvas`);
+    const canvasArea = document.getElementById(`${readerId}-canvas-area`);
+    const statusEl = document.getElementById(`${readerId}-status`);
+    const totalEl = document.getElementById(`${readerId}-page-total`);
+    const inputEl = document.getElementById(`${readerId}-page-input`);
+
+    if (!window.pdfjsLib) {
+      if (canvasArea) {
+        canvasArea.innerHTML = `<iframe src="${esc(url)}" class="w-full h-[70vh] rounded-lg"></iframe>`;
+      }
+      return;
+    }
+
+    try {
+      const pdfDoc = await dapatkanPdfDoc(url);
+      if (totalEl) totalEl.textContent = pdfDoc.numPages;
+
+      let pageNum = parseInt(state.pdfPage[readerId] || 1, 10);
+      if (isNaN(pageNum) || pageNum < 1) pageNum = 1;
+      if (pageNum > pdfDoc.numPages) pageNum = pdfDoc.numPages;
+      state.pdfPage[readerId] = pageNum;
+      if (inputEl) inputEl.value = pageNum;
+
+      const page = await pdfDoc.getPage(pageNum);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const availableWidth = Math.max((canvasArea?.clientWidth || 340) - 20, 260);
+      const fitScale = availableWidth / baseViewport.width;
+      const zoom = state.pdfZoom[readerId] || 1.0;
+      const viewport = page.getViewport({ scale: fitScale * zoom });
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(viewport.width * dpr);
+      canvas.height = Math.floor(viewport.height * dpr);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      if (statusEl) statusEl.classList.add('hidden');
+    } catch (err) {
+      console.error('Gagal merender PDF:', err);
+      if (canvasArea) {
+        canvasArea.innerHTML = `<iframe src="${esc(url)}" class="w-full h-[70vh] rounded-lg"></iframe>`;
+      }
+    }
+  }
+
+  function gantiHalamanPdf(readerId, delta) {
+    const sekarang = parseInt(state.pdfPage[readerId] || 1, 10);
+    state.pdfPage[readerId] = Math.max(1, sekarang + delta);
+    muatPdfKeCanvas(readerId);
+    const area = document.getElementById(`${readerId}-canvas-area`);
+    if (area) area.scrollTop = 0;
+  }
+
+  function loncatKeHalamanPdf(readerId, nomorHalaman) {
+    const target = parseInt(nomorHalaman, 10);
+    if (isNaN(target) || target < 1) return;
+    state.pdfPage[readerId] = target;
+    muatPdfKeCanvas(readerId);
+    const wrapper = document.getElementById(`${readerId}-wrapper`);
+    if (wrapper) wrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function ubahZoomPdf(readerId, delta) {
+    const sekarang = state.pdfZoom[readerId] || 1.0;
+    const baru = Math.min(2.4, Math.max(0.6, +(sekarang + delta).toFixed(1)));
+    state.pdfZoom[readerId] = baru;
+    const lbl = document.getElementById(`${readerId}-zoom-label`);
+    if (lbl) lbl.textContent = `${Math.round(baru * 100)}%`;
+    muatPdfKeCanvas(readerId);
+  }
+
+  function toggleLayarPenuhPdf(readerId) {
+    state.pdfLayarPenuh[readerId] = !state.pdfLayarPenuh[readerId];
+    renderHalaman();
+  }
+
+  // =========================================================================
+  // PENCARIAN OTOMATIS AYAT & KITAB SUCI (DATABASE + ISI PDF)
+  // =========================================================================
+  function normalisasiKataKunciKitab(raw) {
+    const bersih = raw.trim().toLowerCase();
+    const tanpaAwalan = bersih.replace(/^(injil|kitab|surat|nabi|kisah)\s+/i, '').trim();
+    return { bersih, tanpaAwalan };
+  }
+
+  function tanganiInputCariKitab(nilai) {
+    state.kitabCari = nilai;
+    clearTimeout(state.kitabSearchTimer);
+    state.kitabSearchTimer = setTimeout(() => {
+      jalankanPencarianOtomatisKitab(nilai);
+    }, 280);
+  }
+
+  async function jalankanPencarianOtomatisKitab(rawQuery) {
+    const hasilBox = document.getElementById('hasil-otomatis-kitab');
+    if (!hasilBox) return;
+
+    const { bersih, tanpaAwalan } = normalisasiKataKunciKitab(rawQuery);
+    if (!bersih || bersih.length < 2) {
+      hasilBox.innerHTML = '';
+      hasilBox.classList.add('hidden');
+      return;
+    }
+
+    hasilBox.classList.remove('hidden');
+    const tokenSekarang = ++state.kitabSearchToken;
+    const daftarKataSorot = tanpaAwalan && tanpaAwalan !== bersih ? [bersih, tanpaAwalan] : [bersih];
+
+    const publikKitab = state.kitabSuci.filter(k => k.status_publikasi === 'published');
+    const hasilDb = publikKitab.filter(k => {
+      const gabungan = [k.judul, k.nama_kitab, k.pasal, k.deskripsi, k.isi_teks].join(' ').toLowerCase();
+      return gabungan.includes(bersih) || (tanpaAwalan && gabungan.includes(tanpaAwalan));
+    });
+
+    const renderHasilGabungan = (hasilPdf, infoScan) => {
+      if (tokenSekarang !== state.kitabSearchToken) return;
+
+      let html = `<div class="space-y-2.5 pt-2 border-t border-biruTua/10">`;
+      html += `<div class="flex items-center justify-between text-xs text-biruTua/70">
+        <span>Hasil pencarian otomatis untuk <strong>"${esc(rawQuery.trim())}"</strong></span>
+        <span>${infoScan}</span>
+      </div>`;
+
+      if (hasilDb.length) {
+        html += hasilDb.map(k => {
+          const teksSumber = k.isi_teks || k.deskripsi || '';
+          const cuplikan = teksSumber.length > 260 ? teksSumber.slice(0, 260) + '...' : teksSumber;
+          return `
+            <div class="p-3.5 rounded-xl bg-krem/60 border border-biruTua/15 space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="font-serif font-semibold text-sm text-biruTua">
+                  📖 ${sorotKata(k.judul, daftarKataSorot)} ${k.pasal ? `(${sorotKata(k.pasal, daftarKataSorot)})` : ''}
+                </div>
+                <button type="button" onclick="pilihKitab('${esc(k.id)}')"
+                  class="px-2.5 py-1 rounded-lg bg-unguLiturgi text-white text-[11px] font-semibold">
+                  Buka Materi
+                </button>
+              </div>
+              ${k.nama_kitab ? `<p class="text-[11px] text-biruTua/65">${sorotKata(k.nama_kitab, daftarKataSorot)}</p>` : ''}
+              ${cuplikan ? `<p class="teks-bacaan text-xs text-biruTua/90 whitespace-pre-line">${sorotKata(cuplikan, daftarKataSorot)}</p>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (hasilPdf.length) {
+        html += hasilPdf.slice(0, 15).map(item => `
+          <div class="p-3.5 rounded-xl bg-white border border-biruTua/15 hover:border-unguLiturgi space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-unguLiturgi">📄 ${esc(item.judulKitab)} — Halaman ${item.halaman}</span>
+              <button type="button" onclick="loncatKeHalamanPdf('pdf-reader-kitab', ${item.halaman})"
+                class="px-3 py-1 rounded-lg bg-biruTua text-white text-[11px] font-semibold hover:bg-unguLiturgi">
+                Buka Halaman ${item.halaman} →
+              </button>
+            </div>
+            <p class="teks-bacaan text-xs text-biruTua/85 leading-relaxed">"...${sorotKata(item.cuplikan, daftarKataSorot)}..."</p>
+          </div>
+        `).join('');
+      }
+
+      if (!hasilDb.length && !hasilPdf.length && !infoScan.includes('Memindai')) {
+        html += `<p class="text-xs text-biruTua/65 py-2">Tidak ditemukan ayat atau halaman yang cocok dengan kata kunci tersebut.</p>`;
+      }
+
+      html += `</div>`;
+      hasilBox.innerHTML = html;
+    };
+
+    const aktifKitab = (state.kitabTerpilih && publikKitab.some(d => d.id === state.kitabTerpilih.id))
+      ? state.kitabTerpilih
+      : publikKitab[0];
+
+    if (!aktifKitab?.url_pdf || !window.pdfjsLib) {
+      renderHasilGabungan([], `${hasilDb.length} hasil`);
+      return;
+    }
+
+    renderHasilGabungan([], 'Memindai isi e-book...');
+
+    try {
+      const url = aktifKitab.url_pdf;
+      const pdfDoc = await dapatkanPdfDoc(url);
+      if (!state.pdfTextPages[url]) state.pdfTextPages[url] = [];
+      const cachePages = state.pdfTextPages[url];
+      const hasilPdf = [];
+
+      const cekKecocokanHalaman = (hal, teksHal) => {
+        const lower = teksHal.toLowerCase();
+        let idx = lower.indexOf(bersih);
+        if (idx === -1 && tanpaAwalan) idx = lower.indexOf(tanpaAwalan);
+        if (idx !== -1) {
+          const mulai = Math.max(0, idx - 65);
+          const akhir = Math.min(teksHal.length, idx + 165);
+          hasilPdf.push({
+            judulKitab: aktifKitab.judul,
+            halaman: hal,
+            cuplikan: teksHal.slice(mulai, akhir).replace(/\s+/g, ' ').trim()
+          });
+        }
+      };
+
+      for (let p = 1; p <= pdfDoc.numPages; p++) {
+        if (tokenSekarang !== state.kitabSearchToken) return;
+
+        if (!cachePages[p]) {
+          const page = await pdfDoc.getPage(p);
+          const textContent = await page.getTextContent();
+          cachePages[p] = textContent.items.map(it => it.str).join(' ');
+        }
+
+        cekKecocokanHalaman(p, cachePages[p]);
+
+        if (p % 25 === 0 || p === pdfDoc.numPages) {
+          const status = p < pdfDoc.numPages
+            ? `Memindai hal. ${p}/${pdfDoc.numPages}...`
+            : `${hasilDb.length + hasilPdf.length} kecocokan ditemukan`;
+          renderHasilGabungan(hasilPdf, status);
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+    } catch (err) {
+      console.error('Gagal memindai teks PDF:', err);
+      renderHasilGabungan([], `${hasilDb.length} hasil`);
+    }
+  }
+
+  // =========================================================================
+  // MUAT DATA DARI SUPABASE
+  // =========================================================================
   async function muatSemuaData() {
     document.getElementById('header-tanggal').textContent = formatTanggalIndo();
 
@@ -268,6 +614,9 @@
     renderHalaman();
   }
 
+  // =========================================================================
+  // RENDER HALAMAN PUBLIK
+  // =========================================================================
   function renderHalaman() {
     const el = document.getElementById('app-konten');
     const publikLiturgi = state.liturgi.filter(x => x.status_publikasi === 'published');
@@ -294,12 +643,11 @@
             <div class="flex flex-wrap gap-2">
               <button onclick="bukaHalaman('liturgi')" class="px-4 py-2 rounded-xl bg-emas text-biruTua font-semibold text-xs">Kalender Liturgi</button>
               <button onclick="bukaHalaman('kitab-suci')" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Kitab Suci Online</button>
-              <button onclick="bukaPencarianGlobal()" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Cari Materi</button>
+              <button onclick="bukaPencarianGlobal()" class="px-4 py-2 rounded-xl bg-white/15 text-white font-medium text-xs">Cari Ayat & Materi</button>
             </div>
           </section>
         ` : ''}
 
-        <!-- KARTU BACAAN HARI INI -->
         <section class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Bacaan Hari Ini</span>
@@ -315,7 +663,6 @@
           ` : `<p class="text-sm text-biruTua/60">Belum ada bacaan liturgi yang diterbitkan.</p>`}
         </section>
 
-        <!-- KARTU KITAB SUCI KATOLIK -->
         <section class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Kitab Suci Katolik</span>
@@ -324,9 +671,14 @@
           ${kitabUtama ? `
             <h3 class="font-serif text-lg font-semibold">${esc(kitabUtama.judul)}</h3>
             <p class="text-xs text-biruTua/70">${esc(kitabUtama.kategori)}${kitabUtama.nama_kitab ? ' • ' + esc(kitabUtama.nama_kitab) : ''}</p>
-            <div class="pt-1 flex items-center justify-between">
+            <div class="pt-1 flex flex-wrap items-center justify-between gap-2">
               <span class="text-[11px] text-biruTua/60">Sumber: ${esc(kitabUtama.sumber)}</span>
-              <button onclick="bukaHalaman('kitab-suci')" class="text-xs font-semibold text-unguLiturgi hover:underline">Buka Kitab Suci Online →</button>
+              <div class="flex items-center gap-3">
+                ${kitabUtama.url_pdf ? `
+                  <button onclick="unduhFilePdf('${esc(kitabUtama.url_pdf)}', '${esc(kitabUtama.judul)}')" class="text-xs font-semibold text-biruTua/80 hover:underline">⬇ Unduh PDF</button>
+                ` : ''}
+                <button onclick="bukaHalaman('kitab-suci')" class="text-xs font-semibold text-unguLiturgi hover:underline">Buka & Cari Ayat →</button>
+              </div>
             </div>
           ` : `<p class="text-sm text-biruTua/60">Belum ada e-book Kitab Suci yang diterbitkan.</p>`}
         </section>
@@ -452,10 +804,8 @@
     }
 
     if (state.halaman === 'kitab-suci') {
-      const q = state.kitabCari.toLowerCase();
       const daftar = publikKitab.filter(k =>
-        (state.kitabKategori === 'semua' || k.kategori === state.kitabKategori) &&
-        (!q || [k.judul, k.nama_kitab, k.deskripsi].some(v => (v || '').toLowerCase().includes(q)))
+        state.kitabKategori === 'semua' || k.kategori === state.kitabKategori
       );
 
       const aktifKitab = (state.kitabTerpilih && daftar.some(d => d.id === state.kitabTerpilih.id))
@@ -468,8 +818,24 @@
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
           <div>
             <h2 class="font-serif text-2xl font-semibold">Kitab Suci Katolik Online</h2>
-            <p class="text-xs text-biruTua/70">Bacaan Kitab Suci dan e-book resmi Gereja.</p>
+            <p class="text-xs text-biruTua/70">Baca langsung tanpa mengunduh atau unduh e-book resmi Gereja.</p>
           </div>
+
+          <!-- KOTAK PENCARIAN OTOMATIS AYAT & KITAB -->
+          <div class="relative">
+            <input id="input-cari-kitab" type="text" value="${esc(state.kitabCari)}"
+              oninput="tanganiInputCariKitab(this.value)"
+              placeholder="Ketik nama kitab atau ayat (mis. Injil Matius, Matius 5, Kejadian 1)..."
+              class="w-full border border-biruTua/25 rounded-xl px-4 py-2.5 pr-16 text-sm focus:outline-none focus:border-unguLiturgi bg-krem/30" />
+            ${state.kitabCari ? `
+              <button type="button" onclick="state.kitabCari=''; renderHalaman();"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs px-2 py-1 rounded bg-krem text-biruTua">Hapus</button>
+            ` : ''}
+          </div>
+
+          <!-- HASIL PENCARIAN OTOMATIS AYAT -->
+          <div id="hasil-otomatis-kitab" class="${state.kitabCari ? '' : 'hidden'}"></div>
+
           <div class="flex gap-2 overflow-x-auto pb-1">
             ${['semua', 'Kitab Suci Lengkap', 'Perjanjian Lama', 'Deuterokanonika', 'Perjanjian Baru'].map(kat => `
               <button onclick="state.kitabKategori='${kat}'; state.kitabTerpilih=null; renderHalaman();"
@@ -478,6 +844,7 @@
               </button>
             `).join('')}
           </div>
+
           ${daftar.length > 1 ? `
             <div class="pt-2 border-t border-biruTua/10 flex gap-2 overflow-x-auto">
               ${daftar.map(k => `
@@ -499,14 +866,18 @@
                   ${labelIzin(aktifKitab.status_izin)}
                 </div>
                 <h3 class="font-serif text-xl font-semibold pt-1">${esc(aktifKitab.judul)}</h3>
-                ${aktifKitab.nama_kitab ? `<p class="text-xs text-biruTua/70">${esc(aktifKitab.nama_kitab)}</p>` : ''}
+                ${aktifKitab.nama_kitab ? `<p class="text-xs text-biruTua/70">${esc(aktifKitab.nama_kitab)} ${aktifKitab.pasal ? '• ' + esc(aktifKitab.pasal) : ''}</p>` : ''}
               </div>
               <div class="flex flex-wrap gap-2">
                 ${bolehTeks && aktifKitab.url_pdf ? `
-                  <a href="${esc(aktifKitab.url_pdf)}" target="_blank" rel="noopener noreferrer"
+                  <button type="button" onclick="toggleLayarPenuhPdf('pdf-reader-kitab')"
+                    class="px-3.5 py-2 rounded-xl bg-unguLiturgi text-white text-xs font-semibold hover:opacity-90">
+                    📖 Baca Tanpa Unduh
+                  </button>
+                  <button type="button" onclick="unduhFilePdf('${esc(aktifKitab.url_pdf)}', '${esc(aktifKitab.judul)}')"
                     class="px-3.5 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">
-                    Buka Layar Penuh / Unduh PDF ↗
-                  </a>
+                    ⬇ Unduh File PDF
+                  </button>
                 ` : ''}
                 ${aktifKitab.tautan_resmi ? `
                   <a href="${esc(aktifKitab.tautan_resmi)}" target="_blank" rel="noopener noreferrer"
@@ -519,11 +890,13 @@
 
             ${aktifKitab.deskripsi ? `<p class="text-xs text-biruTua/80 bg-krem/50 p-3 rounded-xl">${esc(aktifKitab.deskripsi)}</p>` : ''}
 
-            ${bolehTeks && aktifKitab.url_pdf ? `
-              <div class="rounded-xl overflow-hidden border border-biruTua/20 bg-krem/30">
-                <iframe src="${esc(aktifKitab.url_pdf)}#toolbar=1&navpanes=1" class="w-full h-[75vh]" title="${esc(aktifKitab.judul)}"></iframe>
-              </div>
-            ` : aktifKitab.tautan_resmi ? `
+            ${bolehTeks && aktifKitab.url_pdf ? htmlPembacaPdf('pdf-reader-kitab', aktifKitab.url_pdf, aktifKitab.judul) : ''}
+
+            ${bolehTeks && aktifKitab.isi_teks ? `
+              <div class="teks-bacaan text-base whitespace-pre-line leading-relaxed bg-krem/30 p-4 rounded-xl">${esc(aktifKitab.isi_teks)}</div>
+            ` : ''}
+
+            ${!aktifKitab.url_pdf && !aktifKitab.isi_teks && aktifKitab.tautan_resmi ? `
               <div class="p-6 rounded-xl bg-krem/50 text-center space-y-3">
                 <p class="text-sm text-biruTua/85">Bacaan ini tersedia melalui portal Kitab Suci resmi pemegang hak cipta.</p>
                 <a href="${esc(aktifKitab.tautan_resmi)}" target="_blank" rel="noopener noreferrer"
@@ -531,13 +904,13 @@
                   Mulai Membaca Kitab Suci ↗
                 </a>
               </div>
-            ` : bolehTeks && aktifKitab.isi_teks ? `
-              <div class="teks-bacaan text-base whitespace-pre-line leading-relaxed">${esc(aktifKitab.isi_teks)}</div>
-            ` : `
+            ` : ''}
+
+            ${!bolehTeks ? `
               <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed">
                 <strong>Catatan Hak Cipta:</strong> Teks lengkap terjemahan Alkitab tidak ditampilkan tanpa lisensi tertulis dari pemegang hak cipta (<strong>${esc(aktifKitab.sumber)}</strong>).
               </div>
-            `}
+            ` : ''}
 
             <p class="text-[11px] text-biruTua/60 pt-2 border-t border-biruTua/10">Sumber Resmi: ${esc(aktifKitab.sumber)}</p>
           </article>
@@ -547,6 +920,13 @@
           </div>
         `}
       `;
+
+      if (bolehTeks && aktifKitab?.url_pdf) {
+        muatPdfKeCanvas('pdf-reader-kitab');
+      }
+      if (state.kitabCari) {
+        jalankanPencarianOtomatisKitab(state.kitabCari);
+      }
       return;
     }
 
@@ -562,13 +942,27 @@
         el.innerHTML = `
           <button onclick="state.laguTerpilih=null; renderHalaman();" class="text-xs font-semibold text-unguLiturgi hover:underline">← Kembali ke Daftar Lagu</button>
           <article class="bg-white rounded-2xl p-6 shadow-sm border border-biruTua/10 space-y-5">
-            <div class="space-y-2 border-b border-biruTua/10 pb-4">
-              <div class="flex flex-wrap gap-2 items-center">
-                ${l.nomor_lagu ? `<span class="px-2.5 py-0.5 rounded bg-biruTua text-white text-xs font-semibold">${esc(l.nomor_lagu)}</span>` : ''}
-                ${labelIzin(l.status_izin)}
+            <div class="flex flex-wrap items-start justify-between gap-3 border-b border-biruTua/10 pb-4">
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap gap-2 items-center">
+                  ${l.nomor_lagu ? `<span class="px-2.5 py-0.5 rounded bg-biruTua text-white text-xs font-semibold">${esc(l.nomor_lagu)}</span>` : ''}
+                  ${labelIzin(l.status_izin)}
+                </div>
+                <h2 class="font-serif text-2xl font-semibold">${esc(l.judul)}</h2>
+                <p class="text-xs text-biruTua/70">Sumber: ${esc(l.sumber)}</p>
               </div>
-              <h2 class="font-serif text-2xl font-semibold">${esc(l.judul)}</h2>
-              <p class="text-xs text-biruTua/70">Sumber: ${esc(l.sumber)}</p>
+              ${bolehLirik && l.url_pdf ? `
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="toggleLayarPenuhPdf('pdf-reader-lagu')"
+                    class="px-3.5 py-2 rounded-xl bg-unguLiturgi text-white text-xs font-semibold hover:opacity-90">
+                    📖 Baca Tanpa Unduh
+                  </button>
+                  <button type="button" onclick="unduhFilePdf('${esc(l.url_pdf)}', '${esc(l.judul)}')"
+                    class="px-3.5 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">
+                    ⬇ Unduh File PDF
+                  </button>
+                </div>
+              ` : ''}
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-krem/70 p-4 rounded-xl">
@@ -590,14 +984,8 @@
               <div class="space-y-4">
                 ${l.url_pdf ? `
                   <div class="space-y-2">
-                    <div class="flex items-center justify-between">
-                      <h3 class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Partitur / Teks Koor (PDF Berizin)</h3>
-                      <a href="${esc(l.url_pdf)}" target="_blank" rel="noopener noreferrer"
-                        class="px-3 py-1.5 rounded-lg bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">
-                        Buka / Unduh PDF ↗
-                      </a>
-                    </div>
-                    <iframe src="${esc(l.url_pdf)}" class="w-full h-96 rounded-xl border border-biruTua/15" title="Partitur ${esc(l.judul)}"></iframe>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-unguLiturgi">Partitur / Teks Koor (Baca Langsung & Unduh)</h3>
+                    ${htmlPembacaPdf('pdf-reader-lagu', l.url_pdf, l.judul)}
                   </div>
                 ` : ''}
                 ${l.lirik_teks ? `
@@ -614,6 +1002,10 @@
             `}
           </article>
         `;
+
+        if (bolehLirik && l.url_pdf) {
+          muatPdfKeCanvas('pdf-reader-lagu');
+        }
         return;
       }
 
@@ -796,6 +1188,9 @@
     }
   }
 
+  // =========================================================================
+  // PENCARIAN GLOBAL
+  // =========================================================================
   function bukaPencarianGlobal() {
     document.getElementById('modal-cari').classList.remove('hidden');
     document.getElementById('input-cari-global').focus();
@@ -807,31 +1202,52 @@
 
   function jalankanPencarianGlobal(keyword) {
     const box = document.getElementById('hasil-cari-global');
-    const q = keyword.trim().toLowerCase();
-    if (!q) { box.innerHTML = ''; return; }
+    const { bersih, tanpaAwalan } = normalisasiKataKunciKitab(keyword);
+    if (!bersih) { box.innerHTML = ''; return; }
 
     const hasil = [];
-    state.liturgi.filter(x => x.status_publikasi === 'published' && (x.judul + x.injil).toLowerCase().includes(q))
-      .forEach(x => hasil.push({ tipe: 'Liturgi', judul: x.judul, aksi: `state.tanggalLiturgi='${x.tanggal}'; tutupPencarianGlobal(); bukaHalaman('liturgi');` }));
-    state.kitabSuci.filter(x => x.status_publikasi === 'published' && (x.judul + (x.nama_kitab || '')).toLowerCase().includes(q))
-      .forEach(x => hasil.push({ tipe: 'Kitab Suci', judul: x.judul, aksi: `tutupPencarianGlobal(); bukaHalaman('kitab-suci');` }));
-    state.lagu.filter(x => x.status_publikasi === 'published' && (x.judul + (x.nomor_lagu || '')).toLowerCase().includes(q))
-      .forEach(x => hasil.push({ tipe: 'Lagu', judul: `${x.judul} (${x.nomor_lagu || '-'})`, aksi: `tutupPencarianGlobal(); bukaHalaman('lagu');` }));
-    state.doa.filter(x => x.status_publikasi === 'published' && (x.judul + x.isi_doa).toLowerCase().includes(q))
-      .forEach(x => hasil.push({ tipe: 'Doa', judul: x.judul, aksi: `tutupPencarianGlobal(); bukaHalaman('doa');` }));
-    state.ebook.filter(x => x.status_publikasi === 'published' && (x.judul + x.penulis).toLowerCase().includes(q))
-      .forEach(x => hasil.push({ tipe: 'Perpustakaan', judul: x.judul, aksi: `tutupPencarianGlobal(); bukaHalaman('perpustakaan');` }));
+    state.liturgi.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + x.injil).toLowerCase().includes(bersih))
+      .forEach(x => hasil.push({ tipe: 'Liturgi', judul: x.judul, sub: '', aksi: `state.tanggalLiturgi='${x.tanggal}'; tutupPencarianGlobal(); bukaHalaman('liturgi');` }));
 
-    box.innerHTML = hasil.length
-      ? hasil.map(h => `
-          <div onclick="${h.aksi}" class="p-3 rounded-xl bg-krem/70 hover:bg-krem cursor-pointer flex justify-between items-center">
-            <span class="font-medium">${esc(h.judul)}</span>
-            <span class="text-[11px] px-2 py-0.5 rounded bg-unguLiturgi text-white">${h.tipe}</span>
-          </div>
-        `).join('')
-      : `<p class="text-biruTua/60 text-center py-4">Tidak ditemukan hasil.</p>`;
+    state.kitabSuci.filter(x => {
+      if (x.status_publikasi !== 'published') return false;
+      const gab = [x.judul, x.nama_kitab, x.pasal, x.isi_teks].join(' ').toLowerCase();
+      return gab.includes(bersih) || (tanpaAwalan && gab.includes(tanpaAwalan));
+    }).forEach(x => hasil.push({
+      tipe: 'Kitab Suci',
+      judul: x.judul + (x.pasal ? ` (${x.pasal})` : ''),
+      sub: (x.isi_teks || x.deskripsi || '').slice(0, 90),
+      aksi: `state.kitabCari='${esc(keyword.trim())}'; tutupPencarianGlobal(); bukaHalaman('kitab-suci');`
+    }));
+
+    hasil.push({
+      tipe: 'Cari di E-Book',
+      judul: `Cari ayat "${keyword.trim()}" di dalam Kitab Suci Online`,
+      sub: 'Pindai otomatis seluruh halaman e-book Kitab Suci',
+      aksi: `state.kitabCari='${esc(keyword.trim())}'; tutupPencarianGlobal(); bukaHalaman('kitab-suci');`
+    });
+
+    state.lagu.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + (x.nomor_lagu || '')).toLowerCase().includes(bersih))
+      .forEach(x => hasil.push({ tipe: 'Lagu', judul: `${x.judul} (${x.nomor_lagu || '-'})`, sub: '', aksi: `tutupPencarianGlobal(); bukaHalaman('lagu');` }));
+    state.doa.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + x.isi_doa).toLowerCase().includes(bersih))
+      .forEach(x => hasil.push({ tipe: 'Doa', judul: x.judul, sub: '', aksi: `tutupPencarianGlobal(); bukaHalaman('doa');` }));
+    state.ebook.filter(x => x.status_publikasi === 'published' && (x.judul + ' ' + x.penulis).toLowerCase().includes(bersih))
+      .forEach(x => hasil.push({ tipe: 'Perpustakaan', judul: x.judul, sub: '', aksi: `tutupPencarianGlobal(); bukaHalaman('perpustakaan');` }));
+
+    box.innerHTML = hasil.map(h => `
+      <div onclick="${h.aksi}" class="p-3 rounded-xl bg-krem/70 hover:bg-krem cursor-pointer flex justify-between items-start gap-2">
+        <div>
+          <span class="font-medium block">${esc(h.judul)}</span>
+          ${h.sub ? `<span class="text-[11px] text-biruTua/70 block mt-0.5">${esc(h.sub)}</span>` : ''}
+        </div>
+        <span class="text-[11px] px-2 py-0.5 rounded bg-unguLiturgi text-white shrink-0">${h.tipe}</span>
+      </div>
+    `).join('');
   }
 
+  // =========================================================================
+  // PANEL ADMIN TERPROTEKSI
+  // =========================================================================
   async function loginAdmin(e) {
     e.preventDefault();
     const email = document.getElementById('adm-email').value;
@@ -1035,20 +1451,21 @@
           <input name="ayat_renungan" placeholder="Ayat Renungan Pilihan" class="border rounded-lg p-2 text-sm sm:col-span-2" />
         `,
         kitabSuci: `
-          <input name="judul" required placeholder="Judul E-Book (mis. Kitab Suci Deuterokanonika Lengkap)" class="border rounded-lg p-2 text-sm" />
+          <input name="judul" required placeholder="Judul E-Book / Bagian Kitab (mis. Injil Matius / Kitab Suci Lengkap)" class="border rounded-lg p-2 text-sm" />
           <select name="kategori" required class="border rounded-lg p-2 text-sm">
             <option value="Kitab Suci Lengkap">Kitab Suci Lengkap</option>
             <option value="Perjanjian Lama">Perjanjian Lama</option>
             <option value="Deuterokanonika">Deuterokanonika</option>
             <option value="Perjanjian Baru">Perjanjian Baru</option>
           </select>
-          <input name="nama_kitab" placeholder="Cakupan Kitab (mis. Kejadian - Wahyu / 73 Kitab)" class="border rounded-lg p-2 text-sm" />
-          <input name="urutan" type="number" value="1" placeholder="Urutan Tampil (1, 2, 3...)" class="border rounded-lg p-2 text-sm" />
+          <input name="nama_kitab" placeholder="Nama Kitab (mis. Matius / 73 Kitab)" class="border rounded-lg p-2 text-sm" />
+          <input name="pasal" placeholder="Pasal & Ayat (Opsional, mis. Pasal 1-28)" class="border rounded-lg p-2 text-sm" />
           <div class="sm:col-span-2 border border-dashed border-biruTua/30 rounded-lg p-3 bg-krem/40 space-y-1">
             <label class="block text-xs font-semibold text-biruTua">Unggah File E-Book Kitab Suci (Format PDF, Maks. 45 MB)</label>
             <input name="file_pdf" type="file" accept="application/pdf" class="text-xs w-full" />
             <p class="text-[11px] text-biruTua/65">Pastikan file PDF berstatus Berizin Resmi atau Domain Publik.</p>
           </div>
+          <textarea name="isi_teks" rows="3" placeholder="Isi Teks / Ayat (Opsional — memudahkan pencarian ayat langsung jika diisi per kitab/pasal)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
           <input name="tautan_resmi" placeholder="Atau Tempel Tautan Kitab Suci Online Resmi (https://...)" class="border rounded-lg p-2 text-sm sm:col-span-2" />
           <textarea name="deskripsi" rows="2" placeholder="Keterangan Edisi / Pengantar Singkat (Opsional)" class="border rounded-lg p-2 text-sm sm:col-span-2"></textarea>
         `,
