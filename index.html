@@ -150,20 +150,23 @@
     'madah-bakti': {
       kategori: 'Madah Bakti',
       judul: 'Buku Nyanyian Madah Bakti',
-      deskripsi: 'Kumpulan lagu dan partitur Madah Bakti — baca langsung tanpa mengunduh atau unduh file PDF.',
-      placeholderCari: 'Ketik nomor atau judul lagu (mis. MB 165, Tuhan Kasihanilah, Pembukaan)...'
+      deskripsi: 'Kumpulan lagu dan partitur Madah Bakti — baca langsung tanpa mengunduh, unduh file PDF, atau buka sumber resmi.',
+      placeholderCari: 'Ketik nomor atau judul lagu (mis. MB 165, Tuhan Kasihanilah, Pembukaan)...',
+      tautanDefault: 'https://www.pml-yk.org/'
     },
     'puji-syukur': {
       kategori: 'Puji Syukur',
       judul: 'Buku Nyanyian Puji Syukur',
-      deskripsi: 'Kumpulan doa dan nyanyian Gereja Puji Syukur — baca langsung tanpa mengunduh atau unduh file PDF.',
-      placeholderCari: 'Ketik nomor atau judul lagu (mis. PS 351, Kemuliaan, Komuni)...'
+      deskripsi: 'Kumpulan doa dan nyanyian Gereja Puji Syukur — baca langsung tanpa mengunduh, unduh file PDF, atau buka sumber resmi.',
+      placeholderCari: 'Ketik nomor atau judul lagu (mis. PS 351, Kemuliaan, Komuni)...',
+      tautanDefault: 'https://www.imankatolik.or.id/'
     },
     'mazmur': {
       kategori: 'Mazmur',
       judul: 'Mazmur Tanggapan & Alleluya',
       deskripsi: 'Kumpulan Mazmur Tanggapan dan Bait Pengantar Injil — baca langsung atau unduh file PDF.',
-      placeholderCari: 'Ketik nomor mazmur, hari raya, atau kata kunci (mis. Mazmur 23, Adven, Paskah)...'
+      placeholderCari: 'Ketik nomor mazmur, hari raya, atau kata kunci (mis. Mazmur 23, Adven, Paskah)...',
+      tautanDefault: 'https://www.imankatolik.or.id/'
     }
   };
 
@@ -706,7 +709,7 @@
         db.from('app_settings').select('*'),
         db.from('liturgi_harian').select('*').order('tanggal', { ascending: false }),
         db.from('kitab_suci').select('*').order('urutan', { ascending: true }),
-        db.from('lagu').select('*').order('judul', { ascending: true }),
+        db.from('lagu').select('*').order('nomor_lagu', { ascending: true }),
         db.from('doa').select('*').order('judul', { ascending: true }),
         db.from('ebook').select('*').order('judul', { ascending: true }),
         db.from('video').select('*').order('dibuat_pada', { ascending: false })
@@ -1149,12 +1152,19 @@
         : daftar[0];
 
       const bolehTampil = aktifItem && (aktifItem.status_izin === 'berizin_resmi' || aktifItem.status_izin === 'domain_publik');
+      const tautanPortal = aktifItem?.tautan_resmi || infoBuku.tautanDefault;
 
       el.innerHTML = `
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
-          <div>
-            <h2 class="font-serif text-2xl font-semibold">${esc(infoBuku.judul)}</h2>
-            <p class="text-xs text-biruTua/70">${esc(infoBuku.deskripsi)}</p>
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 class="font-serif text-2xl font-semibold">${esc(infoBuku.judul)}</h2>
+              <p class="text-xs text-biruTua/70">${esc(infoBuku.deskripsi)}</p>
+            </div>
+            <a href="${esc(tautanPortal)}" target="_blank" rel="noopener noreferrer"
+              class="px-3 py-1.5 rounded-xl bg-emas/20 border border-emas text-biruTua text-xs font-semibold hover:bg-emas/30 shrink-0">
+              Sumber / Aplikasi Resmi ↗
+            </a>
           </div>
 
           <div class="relative">
@@ -1212,6 +1222,12 @@
                     ⬇ Unduh File PDF
                   </button>
                 ` : ''}
+                ${aktifItem.tautan_resmi ? `
+                  <a href="${esc(aktifItem.tautan_resmi)}" target="_blank" rel="noopener noreferrer"
+                    class="px-3.5 py-2 rounded-xl bg-emas text-biruTua text-xs font-semibold">
+                    Buka di Aplikasi / Web Resmi ↗
+                  </a>
+                ` : ''}
               </div>
             </div>
 
@@ -1227,8 +1243,14 @@
             ` : ''}
 
             ${!bolehTampil ? `
-              <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed">
-                <strong>Catatan Hak Cipta:</strong> Materi ini tidak ditampilkan penuh tanpa izin tertulis dari pemegang hak cipta (<strong>${esc(aktifItem.sumber)}</strong>).
+              <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed space-y-2">
+                <p><strong>Referensi Katalog:</strong> Informasi nomor, judul, bagian misa, dan nada dasar ditampilkan sebagai panduan liturgi. Untuk syair/partitur lengkap berhak cipta, gunakan buku nyanyian resmi (<strong>${esc(aktifItem.sumber)}</strong>) atau buka tautan sumber resmi.</p>
+                ${aktifItem.tautan_resmi ? `
+                  <a href="${esc(aktifItem.tautan_resmi)}" target="_blank" rel="noopener noreferrer"
+                    class="inline-block px-3.5 py-1.5 rounded-lg bg-biruTua text-white font-semibold">
+                    Buka Tautan Resmi ↗
+                  </a>
+                ` : ''}
               </div>
             ` : ''}
 
@@ -1236,8 +1258,8 @@
           </article>
         ` : `
           <div class="bg-white rounded-2xl p-8 text-center text-sm text-biruTua/70 border border-biruTua/10 space-y-2">
-            <p>Belum ada file atau lagu <strong>${esc(infoBuku.kategori)}</strong> yang diterbitkan.</p>
-            <p class="text-xs text-biruTua/55">Admin dapat mengunggahnya melalui Panel Admin → tab <strong>Lagu / MB / PS / Mazmur</strong>.</p>
+            <p>Belum ada file atau daftar lagu <strong>${esc(infoBuku.kategori)}</strong> yang diterbitkan.</p>
+            <p class="text-xs text-biruTua/55">Admin dapat mengunggah 1 file PDF utuh maupun mengimpor daftar lagu dari Excel/CSV melalui Panel Admin.</p>
           </div>
         `}
       `;
@@ -1273,8 +1295,8 @@
                 <h2 class="font-serif text-2xl font-semibold">${esc(l.judul)}</h2>
                 <p class="text-xs text-biruTua/70">Sumber: ${esc(l.sumber)}</p>
               </div>
-              ${bolehLirik && l.url_pdf ? `
-                <div class="flex flex-wrap gap-2">
+              <div class="flex flex-wrap gap-2">
+                ${bolehLirik && l.url_pdf ? `
                   <button type="button" onclick="toggleLayarPenuhPdf('pdf-reader-lagu')"
                     class="px-3.5 py-2 rounded-xl bg-unguLiturgi text-white text-xs font-semibold hover:opacity-90">
                     📖 Baca Tanpa Unduh
@@ -1283,8 +1305,14 @@
                     class="px-3.5 py-2 rounded-xl bg-biruTua text-white text-xs font-semibold hover:bg-unguLiturgi">
                     ⬇ Unduh File PDF
                   </button>
-                </div>
-              ` : ''}
+                ` : ''}
+                ${l.tautan_resmi ? `
+                  <a href="${esc(l.tautan_resmi)}" target="_blank" rel="noopener noreferrer"
+                    class="px-3.5 py-2 rounded-xl bg-emas text-biruTua text-xs font-semibold">
+                    Buka Sumber Resmi ↗
+                  </a>
+                ` : ''}
+              </div>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-krem/70 p-4 rounded-xl">
@@ -1581,6 +1609,122 @@
   }
 
   // =========================================================================
+  // IMPOR MASSAL LAGU DARI EXCEL / GOOGLE SHEETS / CSV
+  // =========================================================================
+  function unduhTemplateCsvLagu() {
+    const baris = [
+      'Kategori;Nomor Lagu;Judul Lagu;Bagian Misa;Masa Liturgi;Nada Dasar;Sumber;Tautan Resmi',
+      'Madah Bakti;MB 165;Tuhan Kasihanilah Kami;Tuhan Kasihanilah;Umum;Do = F;Pusat Musik Liturgi (PML);https://www.pml-yk.org/',
+      'Puji Syukur;PS 351;Kemuliaan kepada Allah;Kemuliaan;Umum;Do = G;Komisi Liturgi KWI;https://www.imankatolik.or.id/',
+      'Mazmur;Mzm 23;Tuhan adalah Gembalaku;Mazmur Tanggapan;Masa Biasa;Do = D;Komisi Liturgi KWI;https://www.imankatolik.or.id/'
+    ].join('\n');
+
+    const blob = new Blob([baris], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Template_Impor_MB_PS_Mazmur.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  async function imporMassalLagu(e) {
+    e.preventDefault();
+    const rawText = document.getElementById('teks-impor-massal').value.trim();
+    const defaultKat = document.getElementById('impor-default-kategori').value;
+    const defaultIzin = document.getElementById('impor-default-izin').value;
+    const defaultStatus = document.getElementById('impor-default-status').value;
+
+    if (!rawText) {
+      alert('Tempelkan daftar lagu dari Excel / Google Sheets / CSV terlebih dahulu.');
+      return;
+    }
+
+    const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const records = [];
+
+    lines.forEach((line, idx) => {
+      const sep = line.includes('\t') ? '\t' : (line.includes(';') ? ';' : ',');
+      const cols = line.split(sep).map(c => c.trim());
+
+      if (idx === 0 && cols.join(' ').toLowerCase().includes('judul lagu')) {
+        return;
+      }
+
+      let kategori = defaultKat;
+      let nomorLagu = '';
+      let judul = '';
+      let bagianMisa = '';
+      let masaLiturgi = '';
+      let nadaDasar = '';
+      let sumber = defaultKat === 'Madah Bakti' ? 'Pusat Musik Liturgi (PML)' : 'Komisi Liturgi KWI';
+      let tautanResmi = '';
+
+      if (cols.length >= 3) {
+        const kol0Lower = cols[0].toLowerCase();
+        if (['madah bakti', 'puji syukur', 'mazmur', 'teks koor'].includes(kol0Lower)) {
+          kategori = cols[0];
+          nomorLagu = cols[1] || '';
+          judul = cols[2] || '';
+          bagianMisa = cols[3] || '';
+          masaLiturgi = cols[4] || '';
+          nadaDasar = cols[5] || '';
+          if (cols[6]) sumber = cols[6];
+          if (cols[7]) tautanResmi = cols[7];
+        } else {
+          nomorLagu = cols[0] || '';
+          judul = cols[1] || '';
+          bagianMisa = cols[2] || '';
+          masaLiturgi = cols[3] || '';
+          nadaDasar = cols[4] || '';
+          if (cols[5]) sumber = cols[5];
+          if (cols[6]) tautanResmi = cols[6];
+        }
+      } else if (cols.length === 2) {
+        nomorLagu = cols[0];
+        judul = cols[1];
+      } else {
+        judul = cols[0];
+      }
+
+      if (!judul) return;
+
+      const row = {
+        kategori,
+        judul,
+        sumber,
+        status_izin: defaultIzin,
+        status_publikasi: defaultStatus,
+        dibuat_oleh: state.user.id
+      };
+      if (nomorLagu) row.nomor_lagu = nomorLagu;
+      if (bagianMisa) row.bagian_misa = bagianMisa;
+      if (masaLiturgi) row.masa_liturgi = masaLiturgi;
+      if (nadaDasar) row.nada_dasar = nadaDasar;
+      if (tautanResmi) row.tautan_resmi = tautanResmi;
+
+      records.push(row);
+    });
+
+    if (!records.length) {
+      alert('Tidak ada baris lagu yang valid untuk diimpor.');
+      return;
+    }
+
+    const { error } = await db.from('lagu').insert(records);
+    if (error) {
+      alert('Gagal mengimpor data: ' + error.message);
+      return;
+    }
+
+    alert(`Berhasil mengimpor ${records.length} lagu sekaligus!`);
+    document.getElementById('teks-impor-massal').value = '';
+    await muatSemuaData();
+  }
+
+  // =========================================================================
   // PANEL ADMIN TERPROTEKSI
   // =========================================================================
   async function loginAdmin(e) {
@@ -1823,8 +1967,9 @@
           <input name="masa_liturgi" placeholder="Masa Liturgi (mis. Umum / Adven / Paskah)" class="border rounded-lg p-2 text-sm" />
           <input name="nada_dasar" placeholder="Nada Dasar (mis. Do = F)" class="border rounded-lg p-2 text-sm" />
           <input name="tempo" placeholder="Tempo (mis. Andante)" class="border rounded-lg p-2 text-sm" />
+          <input name="tautan_resmi" placeholder="Tautan Aplikasi / Web Sumber Resmi (https://... Opsional)" class="border rounded-lg p-2 text-sm sm:col-span-2" />
           <div class="sm:col-span-2 border border-dashed border-biruTua/30 rounded-lg p-3 bg-krem/40 space-y-1">
-            <label class="block text-xs font-semibold text-biruTua">Unggah File PDF (Satu Buku Lengkap maupun Per Lagu — Format PDF, Maks. 45 MB)</label>
+            <label class="block text-xs font-semibold text-biruTua">Unggah File PDF (1 Buku Lengkap maupun Per Lagu — Format PDF, Maks. 45 MB)</label>
             <input name="file_pdf" type="file" accept="application/pdf" class="text-xs w-full" />
             <p class="text-[11px] text-biruTua/65">File PDF hanya disimpan jika Status Izin dipilih Berizin Resmi atau Domain Publik.</p>
           </div>
@@ -1859,8 +2004,49 @@
       };
 
       body.innerHTML = `
+        ${state.adminTab === 'lagu' ? `
+          <!-- KOTAK IMPOR MASSAL DARI EXCEL / GOOGLE SHEETS -->
+          <form onsubmit="imporMassalLagu(event)" class="bg-white rounded-2xl p-5 shadow-sm border-2 border-emas/60 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-unguLiturgi">Cara Cepat (Sekali Klik)</span>
+                <h3 class="font-serif font-semibold text-lg">Impor Massal Daftar MB / PS / Mazmur dari Excel</h3>
+              </div>
+              <button type="button" onclick="unduhTemplateCsvLagu()"
+                class="px-3 py-1.5 rounded-lg bg-krem hover:bg-kremTua text-biruTua text-xs font-semibold border border-biruTua/15">
+                ⬇ Unduh Contoh Format Excel (.csv)
+              </button>
+            </div>
+            <p class="text-xs text-biruTua/75">
+              Salin baris dari Excel / Google Sheets dengan urutan kolom: <strong>Kategori | Nomor Lagu | Judul Lagu | Bagian Misa | Masa Liturgi | Nada Dasar | Sumber | Tautan Resmi</strong>, lalu tempel di bawah ini:
+            </p>
+            <div class="grid sm:grid-cols-3 gap-2">
+              <select id="impor-default-kategori" class="border rounded-lg p-2 text-xs font-semibold">
+                <option value="Madah Bakti">Kategori Default: Madah Bakti</option>
+                <option value="Puji Syukur">Kategori Default: Puji Syukur</option>
+                <option value="Mazmur">Kategori Default: Mazmur</option>
+              </select>
+              <select id="impor-default-izin" class="border rounded-lg p-2 text-xs">
+                <option value="tanpa_izin_teks">Status Izin: Referensi Katalog</option>
+                <option value="berizin_resmi">Status Izin: Berizin Resmi</option>
+                <option value="domain_publik">Status Izin: Domain Publik</option>
+              </select>
+              <select id="impor-default-status" class="border rounded-lg p-2 text-xs">
+                <option value="published">Langsung Terbitkan (published)</option>
+                <option value="draft">Simpan sebagai Draf (draft)</option>
+              </select>
+            </div>
+            <textarea id="teks-impor-massal" rows="4"
+              placeholder="Contoh (salin langsung dari tabel Excel):\nMadah Bakti&#9;MB 165&#9;Tuhan Kasihanilah Kami&#9;Tuhan Kasihanilah&#9;Umum&#9;Do = F&#9;Pusat Musik Liturgi (PML)&#9;https://www.pml-yk.org/\nPuji Syukur&#9;PS 351&#9;Kemuliaan kepada Allah&#9;Kemuliaan&#9;Umum&#9;Do = G&#9;Komisi Liturgi KWI&#9;https://www.imankatolik.or.id/"
+              class="w-full border border-biruTua/25 rounded-xl p-3 text-xs font-mono bg-krem/30"></textarea>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-unguLiturgi text-white text-xs font-semibold hover:opacity-90">
+              ⚡ Impor Semua Lagu Sekaligus
+            </button>
+          </form>
+        ` : ''}
+
         <form onsubmit="simpanKontenBaru(event, '${tabel}')" class="bg-white rounded-2xl p-5 shadow-sm border border-biruTua/10 space-y-3">
-          <h3 class="font-serif font-semibold text-lg">Tambah Materi Baru (${esc(state.adminTab === 'lagu' ? 'MADAH BAKTI / PUJI SYUKUR / MAZMUR / LAGU' : state.adminTab.toUpperCase())})</h3>
+          <h3 class="font-serif font-semibold text-lg">Tambah Materi Baru / Unggah File PDF (${esc(state.adminTab === 'lagu' ? 'MADAH BAKTI / PUJI SYUKUR / MAZMUR / LAGU' : state.adminTab.toUpperCase())})</h3>
           <div class="grid sm:grid-cols-2 gap-3">
             ${formFields[state.adminTab]}
             <input name="sumber" required placeholder="Sumber Resmi (Wajib diisi)" class="border rounded-lg p-2 text-sm" />
